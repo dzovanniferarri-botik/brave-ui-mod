@@ -33,7 +33,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y unzip zip file aapt apksigner
+          sudo apt-get install -y unzip zip file aapt apksigner zipalign
           curl -fL --retry 3 -o /tmp/apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar
           echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  /tmp/apktool.jar" | sha256sum -c -
           curl -fL --retry 3 -o /tmp/jadx.zip https://github.com/skylot/jadx/releases/download/v1.5.2/jadx-1.5.2.zip
@@ -69,8 +69,15 @@ jobs:
         run: |
           set -euo pipefail
           APK="$(cat apk-path.txt)"
-          apktool d -f -s "$APK" -o decoded
+          apktool d -f "$APK" -o decoded
+          unzip -p "$APK" AndroidManifest.xml > original-manifest.bin
+          test -s original-manifest.bin
           cp decoded/AndroidManifest.xml report/AndroidManifest.xml
+          cp decoded/AndroidManifest.xml decoded/AndroidManifest.xml.full
+          # Apktool/aapt2 lacks two API-37 framework attribute definitions. Strip them only
+          # from the temporary manifest used for resource linking; restore the untouched
+          # original binary manifest into the final APK after the resource build.
+          sed -i -E 's/ n1:zygotePreloadNativeLib="[^"]*"//g; s/ n1:nativeService="[^"]*"//g' decoded/AndroidManifest.xml
           find decoded/res -type f | sort > report/resource-files.txt
           grep -RniE 'tab.?group|group.?tab|tab.?switcher|tab.?grid' decoded/res decoded/AndroidManifest.xml > report/resource-hits.txt || true
 
@@ -80,7 +87,7 @@ jobs:
           APK="$(cat apk-path.txt)"
           jadx --show-bad-code -d decompiled "$APK" > report/jadx.log 2>&1 || true
           find decompiled -type f | sort > report/decompiled-files.txt
-          grep -RniE 'TabGroup|TabSwitcher|GridTabSwitcher|TabGroupList|TabGroupRow|TabGroupFavicon' decompiled > report/tab-group-code-hits.txt || true
+          grep -RniE --binary-files=without-match 'TabGroup|TabSwitcher|GridTabSwitcher|TabGroupList|TabGroupRow|TabGroupFavicon' decompiled/sources > report/tab-group-code-hits.txt || true
           grep -RniE 'tab.?group|group.?tab|tab.?switcher' decompiled --include='*.xml' --include='*.json' > report/tab-group-resource-hits.txt || true
           du -sh decoded decompiled > report/output-sizes.txt
 
@@ -91,8 +98,14 @@ jobs:
           mkdir -p build
           apktool b decoded -o build/Brave-1.97.56-baseline-unsigned.apk 2>&1 | tee report/apktool-build.log
           test -s build/Brave-1.97.56-baseline-unsigned.apk
+          # Restore the original binary manifest byte-for-byte, preserving API-37
+          # native-service and zygote declarations that aapt2 cannot currently link.
+          zip -q -d build/Brave-1.97.56-baseline-unsigned.apk AndroidManifest.xml
+          cp original-manifest.bin build/AndroidManifest.xml
+          (cd build && zip -q -0 Brave-1.97.56-baseline-unsigned.apk AndroidManifest.xml)
+          zipalign -f 4 build/Brave-1.97.56-baseline-unsigned.apk build/Brave-1.97.56-baseline-aligned.apk
           keytool -genkeypair -v -keystore build/test.keystore -storepass android -keypass android -alias brave-mod -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Brave UI Mod,O=Local Build,C=US"
-          apksigner sign --ks build/test.keystore --ks-pass pass:android --key-pass pass:android --out build/Brave-1.97.56-baseline.apk build/Brave-1.97.56-baseline-unsigned.apk
+          apksigner sign --ks build/test.keystore --ks-pass pass:android --key-pass pass:android --out build/Brave-1.97.56-baseline.apk build/Brave-1.97.56-baseline-aligned.apk
           apksigner verify --verbose --print-certs build/Brave-1.97.56-baseline.apk | tee report/rebuilt-signature.txt
           aapt dump badging build/Brave-1.97.56-baseline.apk | head -n 8 | tee report/rebuilt-badging.txt
 
