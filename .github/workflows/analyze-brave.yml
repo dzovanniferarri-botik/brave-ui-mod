@@ -1,4 +1,4 @@
-name: Analyze Brave APK
+name: Build Brave UI Mod APK
 
 on:
   push:
@@ -25,14 +25,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  analyze:
+  build:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install analysis tools
+      - name: Install build tools
         run: |
           set -euo pipefail
           sudo apt-get update
@@ -46,11 +46,10 @@ jobs:
           printf '#!/bin/sh\nexec java -jar /opt/apktool/apktool.jar "$@"\n' | sudo tee /usr/local/bin/apktool >/dev/null
           sudo chmod +x /usr/local/bin/apktool
           sudo ln -sf /opt/jadx/bin/jadx /usr/local/bin/jadx
-          java -version
           apktool version
           jadx --version
 
-      - name: Download APK from private release
+      - name: Download original APK
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -58,93 +57,96 @@ jobs:
           ASSET_NAME: ${{ inputs.asset_name || 'Brave_1.97.56.apk' }}
         run: |
           set -euo pipefail
-          mkdir -p input report
+          mkdir -p input report build
           gh release download "$RELEASE_TAG" --repo "$GH_REPO" --pattern "$ASSET_NAME" --dir input
           APK="input/$ASSET_NAME"
           test -s "$APK"
-          file "$APK" | tee report/file.txt
-          sha256sum "$APK" | tee report/sha256.txt
-          aapt dump badging "$APK" | tee report/badging.txt
-          apksigner verify --verbose --print-certs "$APK" > report/signature-verification.txt 2>&1 || true
+          sha256sum "$APK" | tee report/original-sha256.txt
+          aapt dump badging "$APK" | tee report/original-badging.txt
           printf '%s\n' "$APK" > apk-path.txt
 
-      - name: Decode resources and manifest
+      - name: Decode APK
         run: |
           set -euo pipefail
           APK="$(cat apk-path.txt)"
           apktool d -f "$APK" -o decoded
           unzip -p "$APK" AndroidManifest.xml > original-manifest.bin
           test -s original-manifest.bin
-          cp decoded/AndroidManifest.xml report/AndroidManifest.xml
-          cp decoded/AndroidManifest.xml decoded/AndroidManifest.xml.full
-          # Apktool/aapt2 lacks two API-37 framework attribute definitions. Strip them only
-          # from the temporary manifest used for resource linking; restore the untouched
-          # original binary manifest into the final APK after the resource build.
+          cp decoded/AndroidManifest.xml report/decoded-manifest.xml
+          # Resource linking lacks two API-37 attrs; the final binary manifest is
+          # rewritten from the untouched original, retaining those declarations.
           sed -i -E 's/ n1:zygotePreloadNativeLib="[^"]*"//g; s/ n1:nativeService="[^"]*"//g' decoded/AndroidManifest.xml
-          find decoded/res -type f | sort > report/resource-files.txt
-          grep -RniE 'tab.?group|group.?tab|tab.?switcher|tab.?grid' decoded/res decoded/AndroidManifest.xml > report/resource-hits.txt || true
 
-      - name: Decompile DEX and locate tab group classes
+      - name: Apply tab-group visual patch
         run: |
           set -euo pipefail
-          APK="$(cat apk-path.txt)"
-          jadx --show-bad-code -d decompiled "$APK" > report/jadx.log 2>&1 || true
-          find decompiled -type f | sort > report/decompiled-files.txt
-          grep -RniE --binary-files=without-match 'TabGroup|TabSwitcher|GridTabSwitcher|TabGroupList|TabGroupRow|TabGroupFavicon' decompiled/sources > report/tab-group-code-hits.txt || true
-          grep -RniE 'tab.?group|group.?tab|tab.?switcher' decompiled --include='*.xml' --include='*.json' > report/tab-group-resource-hits.txt || true
-          du -sh decoded decompiled > report/output-sizes.txt
-
-      - name: Test resource rebuild and sign baseline APK
-        if: success()
-        run: |
-          set -euo pipefail
-          mkdir -p build
           python3 scripts/patch_tab_groups.py decoded
-          apktool b decoded -o build/Brave-1.97.56-baseline-unsigned.apk 2>&1 | tee report/apktool-build.log
-          test -s build/Brave-1.97.56-baseline-unsigned.apk
-          # Restore the original binary manifest byte-for-byte, preserving API-37
-          # native-service and zygote declarations that aapt2 cannot currently link.
-          zip -q -d build/Brave-1.97.56-baseline-unsigned.apk AndroidManifest.xml
-          cp original-manifest.bin build/AndroidManifest.xml
-          (cd build && zip -q -0 Brave-1.97.56-baseline-unsigned.apk AndroidManifest.xml)
-          zipalign -f 4 build/Brave-1.97.56-baseline-unsigned.apk build/Brave-1.97.56-baseline-aligned.apk
-          keytool -genkeypair -v -keystore build/test.keystore -storepass android -keypass android -alias brave-mod -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Brave UI Mod,O=Local Build,C=US"
-          apksigner sign --ks build/test.keystore --ks-pass pass:android --key-pass pass:android --out build/Brave-1.97.56-baseline.apk build/Brave-1.97.56-baseline-aligned.apk
-          apksigner verify --verbose --print-certs build/Brave-1.97.56-baseline.apk | tee report/rebuilt-signature.txt
-          aapt dump badging build/Brave-1.97.56-baseline.apk | head -n 8 | tee report/rebuilt-badging.txt
 
-      - name: Package diagnostic report (without original APK)
+      - name: Rebuild resources
+        run: |
+          set -euo pipefail
+          apktool b decoded -o build/Brave-1.97.56-Mod-unsigned.apk 2>&1 | tee report/apktool-build.log
+          test -s build/Brave-1.97.56-Mod-unsigned.apk
+
+      - name: Create side-by-side package manifest
+        run: |
+          set -euo pipefail
+          # Keep the original Brave installed. The mod gets its own package/profile
+          # because the official signing key is not available for an in-place update.
+          python3 scripts/patch_manifest_package.py original-manifest.bin build/AndroidManifest.mod.bin com.brave.browser com.brave.browser.mod
+          zip -q -d build/Brave-1.97.56-Mod-unsigned.apk AndroidManifest.xml
+          cp build/AndroidManifest.mod.bin build/AndroidManifest.xml
+          (cd build && zip -q -0 Brave-1.97.56-Mod-unsigned.apk AndroidManifest.xml)
+          zipalign -f 4 build/Brave-1.97.56-Mod-unsigned.apk build/Brave-1.97.56-Mod-aligned.apk
+
+      - name: Sign and verify mod APK
+        run: |
+          set -euo pipefail
+          keytool -genkeypair -v -keystore build/brave-mod.keystore -storepass android -keypass android -alias brave-mod -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Brave UI Mod,O=Local Build,C=US"
+          apksigner sign --ks build/brave-mod.keystore --ks-pass pass:android --key-pass pass:android --out build/Brave-1.97.56-Mod.apk build/Brave-1.97.56-Mod-aligned.apk
+          apksigner verify --verbose --print-certs build/Brave-1.97.56-Mod.apk | tee report/mod-signature.txt
+          aapt dump badging build/Brave-1.97.56-Mod.apk | tee report/mod-badging.txt
+          grep -q "package: name='com.brave.browser.mod'" report/mod-badging.txt
+          unzip -p build/Brave-1.97.56-Mod.apk AndroidManifest.xml > build/manifest-check.bin
+          test -s build/manifest-check.bin
+          sha256sum build/Brave-1.97.56-Mod.apk | tee report/mod-sha256.txt
+          cat > build/INSTALL.txt <<'EOF'
+          Brave UI Mod 1.97.56 — side-by-side build
+          Package: com.brave.browser.mod
+          This build installs alongside official Brave; it does not replace or modify it.
+          It has a separate browser profile. Bookmarks, passwords, cookies and history are not automatically shared.
+          Keep brave-mod.keystore and password "android" safe if you need to sign compatible updates later.
+          EOF
+
+      - name: Package diagnostic report
         if: always()
         run: |
           set -euo pipefail
-          mkdir -p report decoded decompiled build
           {
             echo "Repository: $GITHUB_REPOSITORY"
             echo "Commit: $GITHUB_SHA"
-            echo "Release tag: ${{ inputs.release_tag || 'brave-1.97.56' }}"
-            echo "Asset: ${{ inputs.asset_name || 'Brave_1.97.56.apk' }}"
             echo "Generated: $(date -u +%FT%TZ)"
           } > report/run-info.txt
-          zip -qr brave-apk-diagnostic.zip report decoded decompiled
-          if [ -s build/Brave-1.97.56-baseline.apk ]; then
-            zip -q brave-apk-diagnostic.zip build/Brave-1.97.56-baseline.apk
-          fi
+          zip -qr brave-apk-diagnostic.zip report
           ls -lh brave-apk-diagnostic.zip
 
-      - name: Upload diagnostic report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: brave-apk-diagnostic
-          path: brave-apk-diagnostic.zip
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Upload baseline APK test artifact
+      - name: Upload mod APK and signing key
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: brave-baseline-rebuild-test
-          path: build/Brave-1.97.56-baseline.apk
+          name: brave-ui-mod-side-by-side
+          path: |
+            build/Brave-1.97.56-Mod.apk
+            build/brave-mod.keystore
+            build/INSTALL.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload build report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: brave-ui-mod-build-report
+          path: brave-apk-diagnostic.zip
           if-no-files-found: error
           retention-days: 7
