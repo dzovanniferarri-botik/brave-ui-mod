@@ -1,6 +1,9 @@
 name: Analyze Brave APK
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       release_tag:
