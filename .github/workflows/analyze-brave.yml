@@ -29,6 +29,19 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android 37 framework
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager --install "platforms;android-37"
+          test -s "$ANDROID_HOME/platforms/android-37/android.jar"
+          mkdir -p "$HOME/.local/share/apktool/framework"
+          apktool if "$ANDROID_HOME/platforms/android-37/android.jar" -t android-37
+          ls -lh "$HOME/.local/share/apktool/framework"
+
       - name: Install analysis tools
         run: |
           set -euo pipefail
@@ -68,7 +81,7 @@ jobs:
         run: |
           set -euo pipefail
           APK="$(cat apk-path.txt)"
-          apktool d -f -s "$APK" -o decoded
+          apktool d -f -s -t android-37 "$APK" -o decoded
           cp decoded/AndroidManifest.xml report/AndroidManifest.xml
           find decoded/res -type f | sort > report/resource-files.txt
           grep -RniE 'tab.?group|group.?tab|tab.?switcher|tab.?grid' decoded/res decoded/AndroidManifest.xml > report/resource-hits.txt || true
@@ -88,7 +101,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build
-          apktool b decoded -o build/Brave-1.97.56-baseline-unsigned.apk 2>&1 | tee report/apktool-build.log
+          apktool b -t android-37 decoded -o build/Brave-1.97.56-baseline-unsigned.apk 2>&1 | tee report/apktool-build.log
           test -s build/Brave-1.97.56-baseline-unsigned.apk
           keytool -genkeypair -v -keystore build/test.keystore -storepass android -keypass android -alias brave-mod -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Brave UI Mod,O=Local Build,C=US"
           apksigner sign --ks build/test.keystore --ks-pass pass:android --key-pass pass:android --out build/Brave-1.97.56-baseline.apk build/Brave-1.97.56-baseline-unsigned.apk
