@@ -74,8 +74,8 @@ for path in toolbar_layouts:
         "layout_marginStart": "8.0dp",
         "layout_marginEnd": "8.0dp",
         "layout_marginTop": "4.0dp",
-        "layout_marginBottom": "4.0dp",
-        "elevation": "10.0dp",
+        "layout_marginBottom": "76.0dp",
+        "elevation": "0.0dp",
     }, 'brave_mod_tab_group_toolbar')
 
 # Day and night variants are selected automatically by Android.
@@ -122,13 +122,13 @@ night.mkdir(parents=True, exist_ok=True)
 ''', encoding="utf-8")
 (drawable / "brave_mod_tab_group_toolbar.xml").write_text('''<?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#FFFFFFFF" />
+    <solid android:color="#CCFFFFFF" />
     <corners android:radius="18dp" />
 </shape>
 ''', encoding="utf-8")
 (night / "brave_mod_tab_group_toolbar.xml").write_text('''<?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#FF1B242D" />
+    <solid android:color="#CC1B242D" />
     <corners android:radius="18dp" />
 </shape>
 ''', encoding="utf-8")
