@@ -63,7 +63,7 @@ data = group_list.read_text(encoding="utf-8")
 needle = '<androidx.recyclerview.widget.RecyclerView '
 if needle not in data:
     raise SystemExit("RecyclerView node not found in TabGroupListView layout")
-data = data.replace(needle, needle + 'n0:background="@drawable/brave_mod_tab_group_list" n0:clipToOutline="true" n0:clipToPadding="true" n0:paddingStart="12.0dp" n0:paddingEnd="12.0dp" n0:paddingTop="14.0dp" n0:paddingBottom="112.0dp" n0:layout_marginStart="12.0dp" n0:layout_marginEnd="12.0dp" n0:layout_marginTop="10.0dp" n0:layout_marginBottom="10.0dp" ', 1)
+data = data.replace(needle, needle + 'n0:background="@drawable/brave_mod_tab_group_list" n0:clipToOutline="true" n0:clipToPadding="true" n0:paddingStart="12.0dp" n0:paddingEnd="12.0dp" n0:paddingTop="14.0dp" n0:paddingBottom="112.0dp" n0:layout_marginStart="12.0dp" n0:layout_marginEnd="12.0dp" n0:layout_marginTop="10.0dp" n0:layout_marginBottom="0.0dp" ', 1)
 group_list.write_text(data, encoding="utf-8")
 
 # Float the tab-group strip away from the address-bar edge and clip it to rounded corners.
@@ -74,7 +74,7 @@ for path in toolbar_layouts:
         "layout_marginStart": "8.0dp",
         "layout_marginEnd": "8.0dp",
         "layout_marginTop": "4.0dp",
-        "layout_marginBottom": "4.0dp",
+        "layout_marginBottom": "0.0dp",
         "elevation": "0.0dp",
     }, 'brave_mod_tab_group_toolbar')
 
