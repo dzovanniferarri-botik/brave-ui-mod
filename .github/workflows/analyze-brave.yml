@@ -55,7 +55,9 @@ jobs:
       - name: Install Android 37 framework
         run: |
           set -euo pipefail
+          set +o pipefail
           yes | sdkmanager --licenses >/dev/null
+          set -o pipefail
           sdkmanager --install "platforms;android-37"
           test -s "$ANDROID_HOME/platforms/android-37/android.jar"
           mkdir -p "$HOME/.local/share/apktool/framework"
