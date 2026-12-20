@@ -29,9 +29,18 @@ match = re.search(r'invoke-static(?:/range)?\s+\{([^}]*)\},\s*Lbmod/Ic;->row\(',
 if not match:
     raise SystemExit("Could not parse original-icon row() arguments")
 
-args = [item.strip() for item in match.group(1).split(",")]
+raw_args = match.group(1).strip()
+range_match = re.fullmatch(r"([vp])([0-9]+)\\s*\\.\\.\\s*([vp])([0-9]+)", raw_args)
+if range_match:
+    prefix_a, first, prefix_b, last = range_match.groups()
+    if prefix_a != prefix_b:
+        raise SystemExit("Unexpected mixed-register invoke range")
+    start, end = int(first), int(last)
+    args = [f"{prefix_a}{i}" for i in range(start, end + 1)]
+else:
+    args = [item.strip() for item in raw_args.split(",")]
 if len(args) != 9:
-    raise SystemExit(f"Unexpected row() argument count: {len(args)}")
+    raise SystemExit(f"Unexpected row() argument count: {len(args)} ({raw_args})")
 icon_register = args[5]
 reg = re.escape(icon_register)
 
