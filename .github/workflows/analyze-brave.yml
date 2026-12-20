@@ -34,7 +34,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y unzip zip file aapt apksigner
-          curl -fL --retry 3 -o /tmp/apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar
+          curl -fL --retry 3 -o /tmp/apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.12.0/apktool_2.12.0.jar
           curl -fL --retry 3 -o /tmp/jadx.zip https://github.com/skylot/jadx/releases/download/v1.5.2/jadx-1.5.2.zip
           sudo install -d /opt/apktool /opt/jadx
           sudo install -m 0644 /tmp/apktool.jar /opt/apktool/apktool.jar
