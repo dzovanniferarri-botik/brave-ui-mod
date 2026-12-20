@@ -50,8 +50,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
-          ASSET_NAME: ${{ inputs.asset_name }}
+          RELEASE_TAG: ${{ inputs.release_tag || 'brave-1.97.56' }}
+          ASSET_NAME: ${{ inputs.asset_name || 'Brave_1.97.56.apk' }}
         run: |
           set -euo pipefail
           mkdir -p input report
@@ -102,8 +102,8 @@ jobs:
           {
             echo "Repository: $GITHUB_REPOSITORY"
             echo "Commit: $GITHUB_SHA"
-            echo "Release tag: ${{ inputs.release_tag }}"
-            echo "Asset: ${{ inputs.asset_name }}"
+            echo "Release tag: ${{ inputs.release_tag || 'brave-1.97.56' }}"
+            echo "Asset: ${{ inputs.asset_name || 'Brave_1.97.56.apk' }}"
             echo "Generated: $(date -u +%FT%TZ)"
           } > report/run-info.txt
           zip -qr brave-apk-diagnostic.zip report decoded decompiled
