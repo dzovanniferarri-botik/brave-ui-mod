@@ -43,7 +43,7 @@ jobs:
           sudo chmod +x /usr/local/bin/apktool
           sudo ln -sf /opt/jadx/bin/jadx /usr/local/bin/jadx
           java -version
-          apktool --version
+          apktool version
           jadx --version
 
       - name: Download APK from private release
@@ -99,6 +99,7 @@ jobs:
         if: always()
         run: |
           set -euo pipefail
+          mkdir -p report decoded decompiled build
           {
             echo "Repository: $GITHUB_REPOSITORY"
             echo "Commit: $GITHUB_SHA"
