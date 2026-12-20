@@ -11,7 +11,7 @@ on:
       asset_name:
         description: "Exact APK asset filename"
         required: true
-        default: "Brave Browser 1.97.56.apk"
+        default: "Brave_1.97.56.apk"
         type: string
 
 permissions:
@@ -80,6 +80,18 @@ jobs:
           grep -RniE 'tab.?group|group.?tab|tab.?switcher' decompiled --include='*.xml' --include='*.json' > report/tab-group-resource-hits.txt || true
           du -sh decoded decompiled > report/output-sizes.txt
 
+      - name: Test resource rebuild and sign baseline APK
+        if: success()
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          apktool b decoded -o build/Brave-1.97.56-baseline-unsigned.apk 2>&1 | tee report/apktool-build.log
+          test -s build/Brave-1.97.56-baseline-unsigned.apk
+          keytool -genkeypair -v -keystore build/test.keystore -storepass android -keypass android -alias brave-mod -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Brave UI Mod,O=Local Build,C=US"
+          apksigner sign --ks build/test.keystore --ks-pass pass:android --key-pass pass:android --out build/Brave-1.97.56-baseline.apk build/Brave-1.97.56-baseline-unsigned.apk
+          apksigner verify --verbose build/Brave-1.97.56-baseline.apk | tee report/rebuilt-signature.txt
+          aapt dump badging build/Brave-1.97.56-baseline.apk | head -n 8 | tee report/rebuilt-badging.txt
+
       - name: Package diagnostic report (without original APK)
         if: always()
         run: |
@@ -92,7 +104,7 @@ jobs:
             echo "Asset: ${{ inputs.asset_name }}"
             echo "Generated: $(date -u +%FT%TZ)"
           } > report/run-info.txt
-          zip -qr brave-apk-diagnostic.zip report decoded decompiled
+          zip -qr brave-apk-diagnostic.zip report decoded decompiled\n          if [ -d build ]; then zip -q brave-apk-diagnostic.zip build/Brave-1.97.56-baseline.apk; fi
           ls -lh brave-apk-diagnostic.zip
 
       - name: Upload diagnostic report
@@ -102,4 +114,4 @@ jobs:
           name: brave-apk-diagnostic
           path: brave-apk-diagnostic.zip
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 7\n\n      - name: Upload baseline APK test artifact\n        if: success()\n        uses: actions/upload-artifact@v4\n        with:\n          name: brave-baseline-rebuild-test\n          path: build/Brave-1.97.56-baseline.apk\n          if-no-files-found: error\n          retention-days: 7
