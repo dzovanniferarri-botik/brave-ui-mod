@@ -102,7 +102,10 @@ jobs:
       - name: Sign and verify mod APK
         run: |
           set -euo pipefail
-          keytool -genkeypair -v -keystore build/brave-mod.keystore -storepass android -keypass android -alias brave-mod -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Brave UI Mod,O=Local Build,C=US"
+          # Reuse the signing key created by build #31 so this APK updates that installation.
+          gh run download 50696653518 --repo "$GITHUB_REPOSITORY" --name brave-ui-mod-side-by-side --dir build/key-backup
+          test -s build/key-backup/brave-mod.keystore
+          cp build/key-backup/brave-mod.keystore build/brave-mod.keystore
           apksigner sign --ks build/brave-mod.keystore --ks-pass pass:android --key-pass pass:android --out build/Brave-1.97.56-Mod.apk build/Brave-1.97.56-Mod-aligned.apk
           apksigner verify --verbose --print-certs build/Brave-1.97.56-Mod.apk | tee report/mod-signature.txt
           aapt dump badging build/Brave-1.97.56-Mod.apk | tee report/mod-badging.txt
