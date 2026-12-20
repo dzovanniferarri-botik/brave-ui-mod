@@ -6,6 +6,7 @@ layout fails loudly instead of silently patching an unrelated view.
 """
 from pathlib import Path
 import sys
+import re
 
 root = Path(sys.argv[1] if len(sys.argv) > 1 else "decoded")
 layout = root / "res/layout"
@@ -23,7 +24,10 @@ def add_attrs(path: Path, tag_prefix: str, attrs: dict[str, str], marker: str):
     data = path.read_text(encoding="utf-8")
     if marker in data:
         raise SystemExit(f"Already patched or unexpected layout structure: {path}")
-    pos = data.find(">")
+    root_match = re.search(r'<([A-Za-z0-9_.:]+)(?=\\s|>)', data)
+    if not root_match:
+        raise SystemExit(f"Malformed XML layout: {path}")
+    pos = data.find(">", root_match.start())
     if pos < 0:
         raise SystemExit(f"Malformed XML layout: {path}")
     insert = "".join(f' {tag_prefix}:{key}="{value}"' for key, value in attrs.items())
