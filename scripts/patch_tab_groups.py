@@ -24,7 +24,7 @@ def add_attrs(path: Path, tag_prefix: str, attrs: dict[str, str], marker: str):
     data = path.read_text(encoding="utf-8")
     if marker in data:
         raise SystemExit(f"Already patched: {path}")
-    root_match = re.search(r'<([A-Za-z0-9_.:]+)(?=\\s|>)', data)
+    root_match = re.search(r'<([A-Za-z0-9_.:]+)(?=\s|>)', data)
     if not root_match:
         raise SystemExit(f"Malformed XML layout: {path}")
     pos = data.find(">", root_match.start())
