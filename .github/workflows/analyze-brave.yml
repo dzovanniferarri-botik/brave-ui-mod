@@ -35,7 +35,7 @@ jobs:
           curl -fL --retry 3 -o /tmp/jadx.zip https://github.com/skylot/jadx/releases/download/v1.5.2/jadx-1.5.2.zip
           sudo install -d /opt/apktool /opt/jadx
           sudo install -m 0644 /tmp/apktool.jar /opt/apktool/apktool.jar
-          unzip -q /tmp/jadx.zip -d /opt/jadx
+          sudo unzip -q /tmp/jadx.zip -d /opt/jadx
           printf '#!/bin/sh\nexec java -jar /opt/apktool/apktool.jar "$@"\n' | sudo tee /usr/local/bin/apktool >/dev/null
           sudo chmod +x /usr/local/bin/apktool
           sudo ln -sf /opt/jadx/bin/jadx /usr/local/bin/jadx
