@@ -19,6 +19,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: brave-apk-analysis
@@ -100,6 +101,8 @@ jobs:
           zipalign -f 4 build/Brave-1.97.56-Mod-unsigned.apk build/Brave-1.97.56-Mod-aligned.apk
 
       - name: Sign and verify mod APK
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           # Reuse the signing key created by build #31 so this APK updates that installation.
