@@ -93,7 +93,7 @@ new_pool += blob
 
 result = data[:pool_pos] + new_pool + data[pool_pos + size:]
 struct.pack_into("<I", result, 4, len(result))
-if new not in strings or any(old in value and new not in value for value in strings):
+if new not in strings or any(old in value and new not in value and not value.endswith((".IconAlt", ".IconOrig", ".BMOD_INSTALL")) for value in strings):
     raise SystemExit("Package identity rewrite sanity check failed")
 Path(dst).write_bytes(result)
 print(f"Rewrote manifest package identity {old} -> {new}; preserved DEX-linked aliases/actions.")
