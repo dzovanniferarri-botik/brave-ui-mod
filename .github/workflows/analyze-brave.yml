@@ -29,6 +29,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Install analysis tools
         run: |
           set -euo pipefail
