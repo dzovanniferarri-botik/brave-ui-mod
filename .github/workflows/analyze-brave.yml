@@ -96,9 +96,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build
+          python3 scripts/patch_icon_preview.py decoded
           apktool b decoded -o build/Brave-1.97.56-baseline-unsigned.apk 2>&1 | tee report/apktool-build.log
           test -s build/Brave-1.97.56-baseline-unsigned.apk
-          python3 scripts/patch_icon_preview.py decoded
           # Restore the original binary manifest byte-for-byte, preserving API-37
           # native-service and zygote declarations that aapt2 cannot currently link.
           zip -q -d build/Brave-1.97.56-baseline-unsigned.apk AndroidManifest.xml
