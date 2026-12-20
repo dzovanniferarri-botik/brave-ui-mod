@@ -1,0 +1,105 @@
+name: Analyze Brave APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Private release tag containing the original APK"
+        required: true
+        default: "brave-1.97.56"
+        type: string
+      asset_name:
+        description: "Exact APK asset filename"
+        required: true
+        default: "Brave Browser 1.97.56.apk"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: brave-apk-analysis
+  cancel-in-progress: false
+
+jobs:
+  analyze:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Install analysis tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y unzip zip file aapt apksigner
+          curl -fL --retry 3 -o /tmp/apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar
+          curl -fL --retry 3 -o /tmp/jadx.zip https://github.com/skylot/jadx/releases/download/v1.5.2/jadx-1.5.2.zip
+          sudo install -d /opt/apktool /opt/jadx
+          sudo install -m 0644 /tmp/apktool.jar /opt/apktool/apktool.jar
+          unzip -q /tmp/jadx.zip -d /opt/jadx
+          printf '#!/bin/sh\nexec java -jar /opt/apktool/apktool.jar "$@"\n' | sudo tee /usr/local/bin/apktool >/dev/null
+          sudo chmod +x /usr/local/bin/apktool
+          sudo ln -sf /opt/jadx/bin/jadx /usr/local/bin/jadx
+          java -version
+          apktool --version
+          jadx --version
+
+      - name: Download APK from private release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          ASSET_NAME: ${{ inputs.asset_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p input report
+          gh release download "$RELEASE_TAG" --repo "$GH_REPO" --pattern "$ASSET_NAME" --dir input
+          APK="input/$ASSET_NAME"
+          test -s "$APK"
+          file "$APK" | tee report/file.txt
+          sha256sum "$APK" | tee report/sha256.txt
+          aapt dump badging "$APK" | tee report/badging.txt
+          apksigner verify --verbose "$APK" > report/signature-verification.txt 2>&1 || true
+          printf '%s\n' "$APK" > apk-path.txt
+
+      - name: Decode resources and manifest
+        run: |
+          set -euo pipefail
+          APK="$(cat apk-path.txt)"
+          apktool d -f -s "$APK" -o decoded
+          cp decoded/AndroidManifest.xml report/AndroidManifest.xml
+          find decoded/res -type f | sort > report/resource-files.txt
+          grep -RniE 'tab.?group|group.?tab|tab.?switcher|tab.?grid' decoded/res decoded/AndroidManifest.xml > report/resource-hits.txt || true
+
+      - name: Decompile DEX and locate tab group classes
+        run: |
+          set -euo pipefail
+          APK="$(cat apk-path.txt)"
+          jadx --show-bad-code -d decompiled "$APK" > report/jadx.log 2>&1 || true
+          find decompiled -type f | sort > report/decompiled-files.txt
+          grep -RniE 'TabGroup|TabSwitcher|GridTabSwitcher|TabGroupList|TabGroupRow|TabGroupFavicon' decompiled > report/tab-group-code-hits.txt || true
+          grep -RniE 'tab.?group|group.?tab|tab.?switcher' decompiled --include='*.xml' --include='*.json' > report/tab-group-resource-hits.txt || true
+          du -sh decoded decompiled > report/output-sizes.txt
+
+      - name: Package diagnostic report (without original APK)
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p report
+          {
+            echo "Repository: $GITHUB_REPOSITORY"
+            echo "Commit: $GITHUB_SHA"
+            echo "Release tag: ${{ inputs.release_tag }}"
+            echo "Asset: ${{ inputs.asset_name }}"
+            echo "Generated: $(date -u +%FT%TZ)"
+          } > report/run-info.txt
+          zip -qr brave-apk-diagnostic.zip report decoded decompiled
+          ls -lh brave-apk-diagnostic.zip
+
+      - name: Upload diagnostic report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: brave-apk-diagnostic
+          path: brave-apk-diagnostic.zip
+          if-no-files-found: error
+          retention-days: 7
