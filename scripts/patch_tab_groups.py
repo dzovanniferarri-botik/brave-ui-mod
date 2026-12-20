@@ -23,15 +23,22 @@ for path in [row, group_list, *toolbar_layouts]:
 def add_attrs(path: Path, tag_prefix: str, attrs: dict[str, str], marker: str):
     data = path.read_text(encoding="utf-8")
     if marker in data:
-        raise SystemExit(f"Already patched or unexpected layout structure: {path}")
+        raise SystemExit(f"Already patched: {path}")
     root_match = re.search(r'<([A-Za-z0-9_.:]+)(?=\\s|>)', data)
     if not root_match:
         raise SystemExit(f"Malformed XML layout: {path}")
     pos = data.find(">", root_match.start())
     if pos < 0:
         raise SystemExit(f"Malformed XML layout: {path}")
-    insert = "".join(f' {tag_prefix}:{key}="{value}"' for key, value in attrs.items())
-    data = data[:pos] + insert + data[pos:]
+    tag = data[root_match.start():pos + 1]
+    for key, value in attrs.items():
+        attr = f"{tag_prefix}:{key}"
+        pattern = re.compile(r"(" + re.escape(attr) + r"=\")[^\"]*(\")")
+        if pattern.search(tag):
+            tag = pattern.sub(lambda m: m.group(1) + value + m.group(2), tag, count=1)
+        else:
+            tag = tag[:-1] + f' {attr}="{value}">'
+    data = data[:root_match.start()] + tag + data[pos + 1:]
     path.write_text(data, encoding="utf-8")
 
 # A group row becomes a separated, rounded card with comfortable touch spacing.
