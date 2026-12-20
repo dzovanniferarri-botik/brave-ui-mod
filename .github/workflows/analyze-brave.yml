@@ -96,7 +96,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build
-          python3 scripts/patch_icon_preview.py decoded
+          python3 scripts/patch_tab_groups.py decoded
           apktool b decoded -o build/Brave-1.97.56-baseline-unsigned.apk 2>&1 | tee report/apktool-build.log
           test -s build/Brave-1.97.56-baseline-unsigned.apk
           # Restore the original binary manifest byte-for-byte, preserving API-37
