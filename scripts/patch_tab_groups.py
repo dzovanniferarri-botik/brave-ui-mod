@@ -63,7 +63,7 @@ data = group_list.read_text(encoding="utf-8")
 needle = '<androidx.recyclerview.widget.RecyclerView '
 if needle not in data:
     raise SystemExit("RecyclerView node not found in TabGroupListView layout")
-data = data.replace(needle, needle + 'n0:background="@drawable/brave_mod_tab_group_list" n0:clipToOutline="true" n0:clipToPadding="false" n0:paddingStart="12.0dp" n0:paddingEnd="12.0dp" n0:paddingTop="14.0dp" n0:paddingBottom="18.0dp" n0:layout_marginStart="12.0dp" n0:layout_marginEnd="12.0dp" n0:layout_marginTop="10.0dp" n0:layout_marginBottom="10.0dp" ', 1)
+data = data.replace(needle, needle + 'n0:background="@drawable/brave_mod_tab_group_list" n0:clipToOutline="true" n0:clipToPadding="true" n0:paddingStart="12.0dp" n0:paddingEnd="12.0dp" n0:paddingTop="14.0dp" n0:paddingBottom="112.0dp" n0:layout_marginStart="12.0dp" n0:layout_marginEnd="12.0dp" n0:layout_marginTop="10.0dp" n0:layout_marginBottom="10.0dp" ', 1)
 group_list.write_text(data, encoding="utf-8")
 
 # Float the tab-group strip away from the address-bar edge and clip it to rounded corners.
@@ -75,6 +75,7 @@ for path in toolbar_layouts:
         "layout_marginEnd": "8.0dp",
         "layout_marginTop": "4.0dp",
         "layout_marginBottom": "4.0dp",
+        "elevation": "10.0dp",
     }, 'brave_mod_tab_group_toolbar')
 
 # Day and night variants are selected automatically by Android.
@@ -121,13 +122,13 @@ night.mkdir(parents=True, exist_ok=True)
 ''', encoding="utf-8")
 (drawable / "brave_mod_tab_group_toolbar.xml").write_text('''<?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#FFE7EDF2" />
+    <solid android:color="#FFFFFFFF" />
     <corners android:radius="18dp" />
 </shape>
 ''', encoding="utf-8")
 (night / "brave_mod_tab_group_toolbar.xml").write_text('''<?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#FF242E38" />
+    <solid android:color="#FF1B242D" />
     <corners android:radius="18dp" />
 </shape>
 ''', encoding="utf-8")
