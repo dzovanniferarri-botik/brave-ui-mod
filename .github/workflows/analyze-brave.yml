@@ -32,16 +32,6 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Install Android 37 framework
-        run: |
-          set -euo pipefail
-          yes | sdkmanager --licenses >/dev/null
-          sdkmanager --install "platforms;android-37"
-          test -s "$ANDROID_HOME/platforms/android-37/android.jar"
-          mkdir -p "$HOME/.local/share/apktool/framework"
-          apktool if "$ANDROID_HOME/platforms/android-37/android.jar" -t android-37
-          ls -lh "$HOME/.local/share/apktool/framework"
-
       - name: Install analysis tools
         run: |
           set -euo pipefail
@@ -58,6 +48,16 @@ jobs:
           java -version
           apktool version
           jadx --version
+
+      - name: Install Android 37 framework
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager --install "platforms;android-37"
+          test -s "$ANDROID_HOME/platforms/android-37/android.jar"
+          mkdir -p "$HOME/.local/share/apktool/framework"
+          apktool if "$ANDROID_HOME/platforms/android-37/android.jar" -t android-37
+          ls -lh "$HOME/.local/share/apktool/framework"
 
       - name: Download APK from private release
         env:
