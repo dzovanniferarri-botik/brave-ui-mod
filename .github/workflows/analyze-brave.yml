@@ -74,6 +74,7 @@ jobs:
           unzip -p "$APK" AndroidManifest.xml > original-manifest.bin
           test -s original-manifest.bin
           cp decoded/AndroidManifest.xml report/decoded-manifest.xml
+          python3 scripts/collect_settings_targets.py decoded report/settings-targets
           # Resource linking lacks two API-37 attrs; the final binary manifest is
           # rewritten from the untouched original, retaining those declarations.
           sed -i -E 's/ n1:zygotePreloadNativeLib="[^"]*"//g; s/ n1:nativeService="[^"]*"//g' decoded/AndroidManifest.xml
