@@ -46,4 +46,13 @@ toolbar = 'n0:id="@id/tab_grid_dialog_toolbar_container"'
 grid = 'n0:id="@id/tab_grid_dialog_recycler_view_container"'
 if check.index(toolbar) >= check.index(grid) or 'n0:layout_below="@id/tab_grid_dialog_toolbar_container"' not in check:
     raise SystemExit("Group grid is not positioned below its toolbar")
-print("Group panel patched: one shared address-bar-colored background; transparent toolbar; grid below header.")
+
+# The tab-grid coordinator already selects two columns on phone-sized screens.
+grid_logic = Path("work/dec/smali_classes6/avj.smali")
+if not grid_logic.is_file():
+    raise SystemExit(f"Grid span-count implementation is missing: {grid_logic}")
+logic = grid_logic.read_text(encoding="utf-8")
+method = logic.split(".method public final M(Landroidx/recyclerview/widget/GridLayoutManager;I)Z", 1)
+if len(method) != 2 or "const/4 v3, 0x2" not in method[1].split(".end method", 1)[0]:
+    raise SystemExit("Could not verify the two-column phone grid configuration")
+print("Group panel patched: one shared address-bar-colored background; transparent toolbar; grid below header; two-column phone grid verified.")
