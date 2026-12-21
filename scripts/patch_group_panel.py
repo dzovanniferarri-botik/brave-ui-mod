@@ -413,23 +413,23 @@ pill_runtime="""    # If the group strip is visible, place the omnibox 8dp above
 
     invoke-virtual {v13, v15}, Landroid/view/View;->getLocationInWindow([I)V
 
-    const/16 v16, 0x1
+    const/4 v14, 0x1
 
-    aget v16, v15, v16
+    aget v9, v15, v14
 
     sget-object v13, Lbmod/Pill;->sBar:Landroid/widget/FrameLayout;
 
     invoke-virtual {v13, v15}, Landroid/view/View;->getLocationInWindow([I)V
 
-    aget v17, v15, v16
+    aget v8, v15, v14
 
     invoke-virtual {v13}, Landroid/view/View;->getHeight()I
 
     move-result v14
 
-    add-int/2addr v17, v14
+    add-int/2addr v8, v14
 
-    sub-int v17, v17, v16
+    sub-int/2addr v8, v9
 
     const/high16 v14, 0x41000000
 
@@ -437,20 +437,12 @@ pill_runtime="""    # If the group strip is visible, place the omnibox 8dp above
 
     move-result v14
 
-    add-int/2addr v17, v14
+    add-int/2addr v8, v14
 
-    move v7, v17
+    move v7, v8
 
     :group_toolbar_not_visible
 """
-# aget array index uses v16=1, but v16 is also toolbarTop output -> clobbered! fix below with separate index local.
-pill_runtime = pill_runtime.replace(
-    "    aget v16, v15, v16\n",
-    "    const/16 v14, 0x1\n\n    aget v16, v15, v14\n"
-).replace(
-    "    aget v17, v15, v16\n",
-    "    aget v17, v15, v14\n"
-)
 if pill_body.count(pill_anchor)!=1:
     raise SystemExit("Pill.onLayout bottom margin insertion point changed")
 pill_body=pill_body.replace(pill_anchor,pill_anchor+"\n\n"+pill_runtime,1)
