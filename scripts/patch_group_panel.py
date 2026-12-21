@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Patch the expanded Brave tab-group dialog and its grid layout."""
+"""Patch the expanded Brave tab-group panel and tab-grid card alignment."""
 from pathlib import Path
 
 LAYOUT = Path("work/dec/res/layout")
@@ -16,8 +16,30 @@ def replace_once(path: Path, old: str, new: str) -> None:
     path.write_text(data.replace(old, new, 1), encoding="utf-8")
 
 
-# The expanded group dialog is one surface: its header and RecyclerView
-# both live inside dialog_container_view in TabGridDialogView.
+# The custom panel drawable previously referenced a colour absent from the
+# default (day) resource set. Resolve it through the same theme surface used
+# by the original expanded-group dialog instead.
+panel_drawable = Path("work/dec/res/drawable/bmod_group_bar_bg.xml")
+replace_once(
+    panel_drawable,
+    'android:color="@color/APKTOOL_RENAMED_0x7f070ae7"',
+    'android:color="?APKTOOL_RENAMED_0x7f05018f"',
+)
+
+# The actual expanded-group overlay is tab_group_ui_dialog_container in the
+# activity root (02da/02db). Keep its original themed background. It was
+# mistakenly stripped in the previous patch, which made the whole group
+# surface disappear.
+for name in ("APKTOOL_RENAMED_0x7f0e02da.xml", "APKTOOL_RENAMED_0x7f0e02db.xml"):
+    path = LAYOUT / name
+    data = path.read_text(encoding="utf-8")
+    expected = 'n1:id="@id/tab_group_ui_dialog_container" n1:background="?APKTOOL_RENAMED_0x7f05018f" n1:clickable="true"'
+    if data.count(expected) != 1:
+        raise SystemExit(f"{path}: expanded group surface background is missing or duplicated")
+    if data.count('n1:id="@id/tab_group_ui_dialog_container"') != 1:
+        raise SystemExit(f"{path}: expected exactly one expanded group container")
+
+# One shared visible surface surrounds the group title and tab grid.
 dialog = LAYOUT / "APKTOOL_RENAMED_0x7f0e049b.xml"
 replace_once(
     dialog,
@@ -25,7 +47,7 @@ replace_once(
     'n0:background="@drawable/bmod_group_bar_bg" n0:layout_width="match_parent" n0:layout_height="match_parent" n0:layout_margin="8.0dp" n0:contentDescription="@string/APKTOOL_RENAMED_0x7f1402b7"',
 )
 
-# The header must not paint an independent rectangle over the shared parent.
+# Keep the toolbar itself transparent so the header and grid share the parent.
 for name in ("APKTOOL_RENAMED_0x7f0e049c.xml", "APKTOOL_RENAMED_0x7f0e049d.xml"):
     path = LAYOUT / name
     data = path.read_text(encoding="utf-8")
@@ -36,39 +58,61 @@ for name in ("APKTOOL_RENAMED_0x7f0e049c.xml", "APKTOOL_RENAMED_0x7f0e049d.xml")
     elif transparent not in data:
         raise SystemExit(f"{path}: toolbar background is neither original nor transparent")
 
-# Tabs.stack() was forcing LinearLayoutManager.reverseLayout=true.
-# GridLayoutManager inherits LinearLayoutManager, so that packed cards from
-# the bottom edge. Force normal top-to-bottom order for the expanded group.
+# The close X is an image inside a 48dp hit target. Center the artwork inside
+# the padded area so its glyph stays centered in the circular background.
+card = LAYOUT / "APKTOOL_RENAMED_0x7f0e049a.xml"
 replace_once(
-    TABS,
+    card,
+    'n1:id="@id/action_button" n1:padding="@dimen/APKTOOL_RENAMED_0x7f080cf8" n1:layout_width="@dimen/APKTOOL_RENAMED_0x7f080cf9"',
+    'n1:id="@id/action_button" n1:scaleType="centerInside" n1:padding="@dimen/APKTOOL_RENAMED_0x7f080cf8" n1:layout_width="@dimen/APKTOOL_RENAMED_0x7f080cf9"',
+)
+
+# Tabs.stack() was forcing reverseLayout=true; additionally clear
+# stackFromEnd. GridLayoutManager inherits both flags from LinearLayoutManager.
+stack = TABS.read_text(encoding="utf-8")
+old_flags = (
     '    iget-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->v:Z\n\n'
     '    if-nez v1, :cond_0\n\n'
     '    const/4 v1, 0x1\n\n'
     '    iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->v:Z\n\n'
-    '    :cond_0',
+    '    :cond_0'
+)
+new_flags = (
     '    const/4 v1, 0x0\n\n'
     '    iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->v:Z\n\n'
-    '    :cond_0',
+    '    iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->w:Z\n\n'
+    '    :cond_0'
 )
+if old_flags in stack:
+    TABS.write_text(stack.replace(old_flags, new_flags, 1), encoding="utf-8")
+elif ('iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->v:Z' in stack
+      and 'iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->w:Z' in stack):
+    pass
+else:
+    raise SystemExit("Could not locate LinearLayoutManager reverse/stack-from-end flags in Tabs.stack")
 
-# Structural assertions: the same shared parent contains header and grid,
-# the list starts below the header, and the grid helper still supports two columns.
+# Structural guards: header precedes the grid; RecyclerView is below it;
+# phone layout has two columns; both bottom anchoring flags are disabled.
 check = dialog.read_text(encoding="utf-8")
 if 'n0:background="@drawable/bmod_group_bar_bg"' not in check:
-    raise SystemExit("Expanded dialog does not have the shared group panel background")
+    raise SystemExit("Expanded tab-grid dialog does not have the shared panel background")
 toolbar = 'n0:id="@id/tab_grid_dialog_toolbar_container"'
 grid = 'n0:id="@id/tab_grid_dialog_recycler_view_container"'
 if check.index(toolbar) >= check.index(grid) or 'n0:layout_below="@id/tab_grid_dialog_toolbar_container"' not in check:
     raise SystemExit("Expanded group grid is not positioned below its toolbar")
 
-method_path = Path("work/dec/smali_classes6/avj.smali")
-logic = method_path.read_text(encoding="utf-8")
+card_check = card.read_text(encoding="utf-8")
+if 'n1:id="@id/action_button" n1:scaleType="centerInside"' not in card_check:
+    raise SystemExit("Close button artwork is not centered in its hit target")
+
+logic = Path("work/dec/smali_classes6/avj.smali").read_text(encoding="utf-8")
 method = logic.split(".method public final M(Landroidx/recyclerview/widget/GridLayoutManager;I)Z", 1)
 if len(method) != 2 or "const/4 v3, 0x2" not in method[1].split(".end method", 1)[0]:
     raise SystemExit("Could not verify the two-column phone grid configuration")
 
 stack_method = TABS.read_text(encoding="utf-8").split(".method public static stack(", 1)[1].split(".end method", 1)[0]
-if "const/4 v1, 0x0" not in stack_method or "iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->v:Z" not in stack_method:
-    raise SystemExit("RecyclerView reverse layout was not disabled")
+for field in ("v", "w"):
+    if f"iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->{field}:Z" not in stack_method:
+        raise SystemExit(f"RecyclerView {field} layout flag was not disabled")
 
-print("Expanded group: shared visible background, transparent header, grid below header, normal top-to-bottom item order, two-column phone grid.")
+print("Expanded group: original surface restored; theme-resolved shared panel; tab grid below header; two columns; normal top order; centered close glyph.")
