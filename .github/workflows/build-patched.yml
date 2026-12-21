@@ -42,6 +42,27 @@ jobs:
       - name: Decode
         run: java -jar apktool.jar d -f -o work/dec work/original.apk
 
+      - name: Preserve original binary manifest and prepare Apktool manifest
+        run: |
+          unzip -p work/original.apk AndroidManifest.xml > work/original-manifest.bin
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          path = Path("work/dec/AndroidManifest.xml")
+          manifest = path.read_text(encoding="utf-8")
+          for attr in ("zygotePreloadNativeLib", "nativeService"):
+              manifest, count = re.subn(
+                  rf'\\s+android:{attr}="[^"]*"',
+                  "",
+                  manifest,
+              )
+              print(f"Temporarily removed {attr}: {count}")
+              if count == 0:
+                  raise SystemExit(f"Expected unresolved Android attribute not found: {attr}")
+          path.write_text(manifest, encoding="utf-8")
+          PY
+
       - name: Apply patch
         run: |
           unzip -q brave-ui-patch-v1.zip -d work/patch
@@ -53,7 +74,13 @@ jobs:
 
       - name: Build
         shell: bash
-        run: java -jar apktool.jar b -o work/unsigned.apk work/dec 2>&1 | tee out/build.log
+        run: |
+          java -jar apktool.jar b -o work/unsigned.apk work/dec 2>&1 | tee out/build.log
+          mkdir -p work/manifest-restore
+          cp work/original-manifest.bin work/manifest-restore/AndroidManifest.xml
+          (cd work/manifest-restore && zip -q -0 ../unsigned.apk AndroidManifest.xml)
+          unzip -p work/unsigned.apk AndroidManifest.xml | cmp - work/original-manifest.bin
+          echo "Original binary AndroidManifest.xml restored and verified."
 
       - name: Align and sign
         run: |
