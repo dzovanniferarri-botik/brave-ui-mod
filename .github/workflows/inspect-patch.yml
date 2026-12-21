@@ -1,0 +1,26 @@
+name: Inspect current UI patch
+on:
+  push:
+    branches: [main]
+    paths:
+      - "brave-ui-patch-v1.zip"
+      - ".github/workflows/inspect-patch.yml"
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract current patch
+        run: |
+          mkdir -p out
+          unzip -q brave-ui-patch-v1.zip -d out/patch
+          find out/patch -type f | sort > out/FILES.txt
+          grep -R -n -E "bmod/Tabs|TabListRecyclerView|tab_group_ui|bottom_controls_wrapper" out/patch > out/MATCHES.txt || true
+          zip -qr out/patch-source.zip out/patch out/FILES.txt out/MATCHES.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: patch-source
+          path: out/
+          retention-days: 7
