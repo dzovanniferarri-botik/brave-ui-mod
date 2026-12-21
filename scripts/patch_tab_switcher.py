@@ -10,7 +10,8 @@ bar = layout / "APKTOOL_RENAMED_0x7f0e00f4.xml"
 menu = layout / "APKTOOL_RENAMED_0x7f0e00f3.xml"
 grid = layout / "APKTOOL_RENAMED_0x7f0e04af.xml"
 card = layout / "APKTOOL_RENAMED_0x7f0e049a.xml"
-for p in (bar, menu, grid, card):
+item = layout / "APKTOOL_RENAMED_0x7f0e0499.xml"
+for p in (bar, menu, grid, card, item):
     if not p.is_file():
         raise SystemExit(f"Required all-tabs layout missing: {p}")
 
@@ -39,7 +40,7 @@ update_tag(bar, '<FrameLayout n0:id="@id/bottom_toolbar_buttons"', {
     "n0:layout_marginStart": "12.0dp",
     "n0:layout_marginEnd": "12.0dp",
     "n0:layout_marginTop": "5.0dp",
-    "n0:layout_marginBottom": "8.0dp",
+    "n0:layout_marginBottom": "0.0dp",
     "n0:elevation": "8.0dp",
 })
 # Space the actual child controls evenly without changing their click targets.
@@ -73,6 +74,14 @@ update_tag(grid, '<org.chromium.chrome.browser.tasks.tab_management.TabListRecyc
     "n0:paddingTop": "12.0dp",
     "n0:paddingBottom": "20.0dp",
     "n0:clipToPadding": "false",
+})
+# Each TabGridView is one RecyclerView grid item. Margins here create real
+# gutters between cards; padding only on the RecyclerView does not separate cells.
+update_tag(item, '<org.chromium.chrome.browser.tasks.tab_management.TabGridView', {
+    "n0:layout_marginStart": "6.0dp",
+    "n0:layout_marginEnd": "6.0dp",
+    "n0:layout_marginTop": "8.0dp",
+    "n0:layout_marginBottom": "8.0dp",
 })
 # Keep each card's rounded content/shadow within its own padded grid cell.
 update_tag(card, '<androidx.constraintlayout.widget.ConstraintLayout', {
