@@ -1,0 +1,68 @@
+name: Extract UI files
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Release tag with the original APK
+        required: true
+        default: brave-1.97.56
+      asset_name:
+        description: Exact APK file name in that release
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.release_tag }}
+      ASSET: ${{ inputs.asset_name }}
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Download original APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p work out
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$ASSET" --dir work
+          mv "work/$ASSET" work/original.apk
+
+      - name: Decode with apktool 3.0.3
+        run: |
+          curl -fsSL -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar
+          java -jar apktool.jar d -f -o work/dec work/original.apk
+
+      - name: Collect group dialog and Hub files
+        shell: bash
+        run: |
+          cd work/dec
+          IDS='dialog_container_view|hub_overlay_container|hub_main_container|hub_bottom_toolbar|hub_toolbar|tab_grid_dialog_toolbar_container|tab_grid_dialog_recycler_view_container'
+          O=../../out/ui
+          mkdir -p "$O"
+          grep -rlE "@id/($IDS)" res/layout* > "$O/layouts.txt" || true
+          while read -r f; do cp --parents "$f" "$O"; done < "$O/layouts.txt"
+          : > "$O/smali.txt"
+          while read -r f; do
+            name=$(basename "$f" .xml)
+            id=$(grep -oP "type=\"layout\" name=\"$name\" id=\"\K0x[0-9a-f]+" res/values/public.xml | head -1 || true)
+            [ -z "$id" ] && id=$(echo "$name" | grep -oE '0x7f0e[0-9a-f]{4}' | head -1 || true)
+            [ -z "$id" ] && continue
+            grep -rlF "$id" smali* >> "$O/smali.txt" || true
+          done < "$O/layouts.txt"
+          sort -u "$O/smali.txt" | head -60 > "$O/smali.sorted"
+          while read -r f; do cp --parents "$f" "$O"; done < "$O/smali.sorted"
+          cp res/values/public.xml res/values/ids.xml "$O" 2>/dev/null || true
+          find "$O" -type f | sort
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ui-extract
+          path: out/ui/
+          retention-days: 7
