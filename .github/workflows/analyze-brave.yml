@@ -97,7 +97,9 @@ jobs:
           {
             find jadx-out -type f -name '*.java' \
               \( -iname '*TabGroup*' -o -path '*/tasks/tab_management/*.java' -o -iname '*LocationBar*' -o -iname '*Toolbar*' -o -iname '*BrowserControls*' -o -iname '*LayoutState*' \)
-            grep -rlE 'TabGroupListView|TabGroupUiToolbarView|tab_group_list_recycler_view|toolbar_container_view' jadx-out/sources --include='*.java' || true
+            grep -rlE 'TabGroupListView|TabGroupUiToolbarView|tab_group_list_recycler_view|toolbar_container_view|TabGroupUiCoordinator|TabGroupUiMediator|initializeWithNative|f75588y|f75589z|m26412a|m26414c' jadx-out/sources --include='*.java' || true
+            find jadx-out/sources -type f \
+              \( -name 'lmj.java' -o -name 'rmj.java' -o -name 'smj.java' -o -name 'mmj.java' -o -name 'yt2.java' -o -name 'o32.java' -o -name 'q32.java' \)
           } | sort -u > report/dex-class-index.txt
           while IFS= read -r src; do
             rel="${src#jadx-out/}"
