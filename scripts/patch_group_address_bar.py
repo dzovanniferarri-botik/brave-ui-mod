@@ -17,16 +17,16 @@ for path in root.glob("smali*/**/*.smali"):
 
 if len(candidates) != 1:
     found = ", ".join(f"{p}:{d}" for p, _, d in candidates) or "none"
-    raise SystemExit(f"Expected exactly one TabGroupUiCoordinator class (simple name yt2); found {len(candidates)}: {found}")
+    raise SystemExit(f"Expected exactly one TabGroupUiCoordinator class (smali descriptor simple name yt2); found {len(candidates)}: {found}")
 
 path, data, class_desc = candidates[0]
-signature = ".method public final m26414c(Ljava/util/List;)V"
+signature = ".method public final c(Ljava/util/List;)V"
 start = data.find(signature)
 if start < 0:
-    raise SystemExit(f"TabGroupUiCoordinator lifecycle method not found in {path} ({class_desc})")
+    raise SystemExit(f"TabGroupUiCoordinator c(List) lifecycle method not found in {path} ({class_desc})")
 end = data.find(".end method", start)
 if end < 0:
-    raise SystemExit("Unterminated m26414c method")
+    raise SystemExit("Unterminated c(List) method")
 method = data[start:end]
 marker = "Lcom/brave/browser/mod/GroupAddressBarOffset;->apply"
 if marker in method:
@@ -34,7 +34,7 @@ if marker in method:
 
 registers = re.search(r"^\s*\.(?:locals|registers)\s+\d+\s*$", method, re.M)
 if not registers:
-    raise SystemExit("Could not locate m26414c register declaration")
+    raise SystemExit("Could not locate c(List) register declaration")
 insert_at = registers.end()
 hook = f"\n    invoke-static {{p0, p1}}, Lcom/brave/browser/mod/GroupAddressBarOffset;->apply({class_desc}Ljava/util/List;)V"
 method = method[:insert_at] + hook + method[insert_at:]
@@ -51,7 +51,7 @@ helper.write_text(f""".class public final Lcom/brave/browser/mod/GroupAddressBar
     .locals 5
 
     if-eqz p0, :done
-    iget-object v0, p0, {class_desc}->f75588y:Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;
+    iget-object v0, p0, {class_desc}->y:Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;
     if-eqz v0, :done
 
     invoke-virtual {{v0}}, Landroid/view/View;->getRootView()Landroid/view/View;
