@@ -92,9 +92,13 @@ jobs:
           echo "$JADX_STATUS" > report/jadx-exit-code.txt
           test -d jadx-out
           mkdir -p report/dex-sources
-          find jadx-out -type f -name '*.java' \
-            \( -iname '*TabGroup*' -o -path '*/tasks/tab_management/*.java' -o -iname '*LocationBar*' -o -iname '*Toolbar*' -o -iname '*BrowserControls*' -o -iname '*LayoutState*' \) \
-            -print > report/dex-class-index.txt
+          # Include named UI classes, the tab-management package, and every
+          # decompiled caller that references the tab-group views/resources.
+          {
+            find jadx-out -type f -name '*.java' \
+              \( -iname '*TabGroup*' -o -path '*/tasks/tab_management/*.java' -o -iname '*LocationBar*' -o -iname '*Toolbar*' -o -iname '*BrowserControls*' -o -iname '*LayoutState*' \)
+            grep -rlE 'TabGroupListView|TabGroupUiToolbarView|tab_group_list_recycler_view|toolbar_container_view' jadx-out/sources --include='*.java' || true
+          } | sort -u > report/dex-class-index.txt
           while IFS= read -r src; do
             rel="${src#jadx-out/}"
             mkdir -p "report/dex-sources/$(dirname "$rel")"
