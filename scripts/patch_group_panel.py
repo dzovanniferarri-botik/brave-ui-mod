@@ -78,7 +78,7 @@ card = LAYOUT / "APKTOOL_RENAMED_0x7f0e049a.xml"
 replace_once(
     card,
     'n1:id="@id/action_button" n1:padding="@dimen/APKTOOL_RENAMED_0x7f080cf8" n1:layout_width="@dimen/APKTOOL_RENAMED_0x7f080cf9"',
-    'n1:id="@id/action_button" n1:src="@drawable/APKTOOL_RENAMED_0x7f090531" n1:scaleType="centerInside" n1:padding="@dimen/APKTOOL_RENAMED_0x7f080cf8" n1:layout_width="@dimen/APKTOOL_RENAMED_0x7f080cf9"',
+    'n1:id="@id/action_button" n1:scaleType="centerInside" n1:padding="@dimen/APKTOOL_RENAMED_0x7f080cf8" n1:layout_width="@dimen/APKTOOL_RENAMED_0x7f080cf9"',
 )
 
 # Tabs.stack() was forcing reverseLayout=true. Disable only the mutable
@@ -114,7 +114,7 @@ if check.index(toolbar) >= check.index(grid) or 'n0:layout_below="@id/tab_grid_d
     raise SystemExit("Expanded group grid is not positioned below its toolbar")
 
 card_check = card.read_text(encoding="utf-8")
-if 'n1:id="@id/action_button" n1:src="@drawable/APKTOOL_RENAMED_0x7f090531" n1:scaleType="centerInside"' not in card_check:
+if 'n1:id="@id/action_button" n1:scaleType="centerInside"' not in card_check:
     raise SystemExit("Close button artwork is not centered in its hit target")
 
 logic = Path("work/dec/smali_classes6/avj.smali").read_text(encoding="utf-8")
@@ -128,4 +128,4 @@ if "iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->v:Z
 if "iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->w:Z" in stack_method:
     raise SystemExit("Refusing to write final stack-from-end field LinearLayoutManager.w")
 
-print("Expanded group: restored container; 70%-opacity theme-aware rounded panel; shared all-tabs close glyph; two-column grid below header; normal top order.")
+print("Expanded group: restored container; 70%-opacity theme-aware rounded panel; centered original close glyph; two-column grid below header; normal top order.")
