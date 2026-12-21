@@ -328,9 +328,7 @@ if len(favicon_matches) != 1:
 favicon_image = favicon_matches[0]
 if "n0:scaleType=" not in favicon_image:
     favicon_image_new = favicon_image[:-2] + (
-        ' n0:scaleType="centerInside"'
-        ' n0:background="@drawable/bmod_favicon_circle_clip"'
-        ' n0:clipToOutline="true" />'
+        ' n0:scaleType="centerInside" />'
     )
     favicon_xml = favicon_xml.replace(favicon_image, favicon_image_new, 1)
     favicon_layout.write_text(favicon_xml, encoding="utf-8")
@@ -369,9 +367,7 @@ if len(favicon_matches) != 1:
 favicon_image = favicon_matches[0]
 if "n0:scaleType=" not in favicon_image:
     favicon_image_new = favicon_image[:-2] + (
-        ' n0:scaleType="centerInside"'
-        ' n0:background="@drawable/bmod_favicon_circle_clip"'
-        ' n0:clipToOutline="true" />'
+        ' n0:scaleType="centerInside" />'
     )
     favicon_xml = favicon_xml.replace(favicon_image, favicon_image_new, 1)
     favicon_layout.write_text(favicon_xml, encoding="utf-8")
@@ -444,10 +440,32 @@ finish_runtime = """    invoke-virtual {p0}, Landroid/view/View;->getResources()
 
     invoke-static {p0, v2, v3}, Lbmod/Pill;->glass(Landroid/view/View;ZF)V
 
-    const/4 v0, 0x1
+    const/4 v0, 0x0
 
     invoke-virtual {p0, v0}, Landroid/view/View;->setClipToOutline(Z)V
 
+    invoke-virtual {p0, v0}, Landroid/view/ViewGroup;->setClipChildren(Z)V
+
+    invoke-virtual {p0, v0}, Landroid/view/ViewGroup;->setClipToPadding(Z)V
+
+    iget-object v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->y:Landroid/view/ViewGroup;
+
+    if-eqz v1, :group_toolbar_no_main_clip
+
+    invoke-virtual {v1, v0}, Landroid/view/ViewGroup;->setClipChildren(Z)V
+
+    invoke-virtual {v1, v0}, Landroid/view/ViewGroup;->setClipToPadding(Z)V
+
+    :group_toolbar_no_main_clip
+    iget-object v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->z:Landroid/view/ViewGroup;
+
+    if-eqz v1, :group_toolbar_no_strip_clip
+
+    invoke-virtual {v1, v0}, Landroid/view/ViewGroup;->setClipChildren(Z)V
+
+    invoke-virtual {v1, v0}, Landroid/view/ViewGroup;->setClipToPadding(Z)V
+
+    :group_toolbar_no_strip_clip
     new-instance v0, Ljava/lang/ref/WeakReference;
 
     invoke-direct {v0, p0}, Ljava/lang/ref/WeakReference;-><init>(Ljava/lang/Object;)V
@@ -519,10 +537,32 @@ position_method = """
 
     invoke-static {p0, v2, v1}, Lbmod/Pill;->glass(Landroid/view/View;ZF)V
 
-    const/4 v0, 0x1
+    const/4 v0, 0x0
 
     invoke-virtual {p0, v0}, Landroid/view/View;->setClipToOutline(Z)V
 
+    invoke-virtual {p0, v0}, Landroid/view/ViewGroup;->setClipChildren(Z)V
+
+    invoke-virtual {p0, v0}, Landroid/view/ViewGroup;->setClipToPadding(Z)V
+
+    iget-object v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->y:Landroid/view/ViewGroup;
+
+    if-eqz v1, :bmod_group_no_main_clip
+
+    invoke-virtual {v1, v0}, Landroid/view/ViewGroup;->setClipChildren(Z)V
+
+    invoke-virtual {v1, v0}, Landroid/view/ViewGroup;->setClipToPadding(Z)V
+
+    :bmod_group_no_main_clip
+    iget-object v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->z:Landroid/view/ViewGroup;
+
+    if-eqz v1, :bmod_group_no_strip_clip
+
+    invoke-virtual {v1, v0}, Landroid/view/ViewGroup;->setClipChildren(Z)V
+
+    invoke-virtual {v1, v0}, Landroid/view/ViewGroup;->setClipToPadding(Z)V
+
+    :bmod_group_no_strip_clip
     return-void
 .end method
 
@@ -658,6 +698,18 @@ position_method = """
 .method public final animateWithPill(Z)V
     .locals 3
 
+    iget-boolean v0, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodGroupHidden:Z
+
+    if-eqz p1, :bmod_check_toolbar_show
+
+    if-nez v0, :bmod_animate_already_state
+
+    goto :bmod_animate_check_position
+
+    :bmod_check_toolbar_show
+    if-eqz v0, :bmod_animate_already_state
+
+    :bmod_animate_check_position
     iget-boolean v0, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodPositioned:Z
 
     if-nez v0, :bmod_animate_ready
@@ -771,6 +823,9 @@ position_method = """
     invoke-virtual {v0}, Landroid/view/ViewPropertyAnimator;->start()V
 
     return-void
+
+    :bmod_animate_already_state
+    return-void
 .end method
 """
 group_text = group_text + position_method
@@ -834,6 +889,58 @@ show_body = show_body.replace(
     1,
 )
 pill_text = pill_text[:show_start] + show_body + pill_text[show_end:]
+
+# The previous wiring only listened to manual drag gestures. The page-scroll
+# callback must also update the group toolbar using the same top threshold as
+# the omnibox. Hide below 8dp, restore at the top; ignore manual/drag mode.
+scroll_start = pill_text.index(".method public static onScroll(FF)V")
+scroll_end = pill_text.index(".end method", scroll_start)
+scroll_body = pill_text[scroll_start:scroll_end]
+scroll_state_anchor = "    sput v0, Lbmod/Pill;->sLastY:F"
+if scroll_body.count(scroll_state_anchor) != 1:
+    raise SystemExit("Pill.onScroll state update changed")
+scroll_dispatch = """    invoke-static {}, Lbmod/Pill;->pageScrollY()I
+
+    move-result v1
+
+    const/high16 v2, 0x41000000
+
+    invoke-static {v2}, Lbmod/Pill;->dp(F)I
+
+    move-result v2
+
+    if-ltz v1, :bmod_scroll_toolbar_show
+
+    if-gt v1, v2, :bmod_scroll_toolbar_hide
+
+    :bmod_scroll_toolbar_show
+    sget-boolean v1, Lbmod/Pill;->sManual:Z
+
+    if-nez v1, :bmod_scroll_toolbar_done
+
+    const/4 v1, 0x0
+
+    invoke-static {v1}, Lbmod/Pill;->groupToolbar(Z)V
+
+    goto :bmod_scroll_toolbar_done
+
+    :bmod_scroll_toolbar_hide
+    sget-boolean v1, Lbmod/Pill;->sManual:Z
+
+    if-nez v1, :bmod_scroll_toolbar_done
+
+    const/4 v1, 0x1
+
+    invoke-static {v1}, Lbmod/Pill;->groupToolbar(Z)V
+
+    :bmod_scroll_toolbar_done
+"""
+scroll_body = scroll_body.replace(
+    scroll_state_anchor,
+    scroll_state_anchor + "\n\n" + scroll_dispatch,
+    1,
+)
+pill_text = pill_text[:scroll_start] + scroll_body + pill_text[scroll_end:]
 pill_smali.write_text(pill_text, encoding="utf-8")
 
 group_check = group_toolbar_smali.read_text(encoding="utf-8")
@@ -844,9 +951,12 @@ if "animateWithPill(Z)V" not in group_check or "->hideDist()F" not in group_chec
 pill_check = pill_smali.read_text(encoding="utf-8")
 if pill_check.count("invoke-static {v3}, Lbmod/Pill;->groupToolbar(Z)V") != 2:
     raise SystemExit("Pill hide and show transitions are not both linked to the group strip")
+scroll_method_check = pill_check.split(".method public static onScroll(FF)V", 1)
+if len(scroll_method_check) != 2 or "Lbmod/Pill;->pageScrollY()I" not in scroll_method_check[1].split(".end method", 1)[0] or "Lbmod/Pill;->groupToolbar(Z)V" not in scroll_method_check[1].split(".end method", 1)[0]:
+    raise SystemExit("Real page-scroll state is not connected to the group toolbar")
 favicon_check = favicon_layout.read_text(encoding="utf-8")
-if 'n0:scaleType="centerInside"' not in favicon_check or 'n0:clipToOutline="true"' not in favicon_check:
-    raise SystemExit("Circular, non-distorting favicon rendering is missing")
+if 'n0:scaleType="centerInside"' not in favicon_check or 'n0:clipToOutline="true"' in favicon_check:
+    raise SystemExit("Favicon is stretched or clipped to an oval")
 
 # The close X is an image inside a 48dp hit target. Center the artwork inside
 # the padded area so its glyph stays centered in the circular background.
