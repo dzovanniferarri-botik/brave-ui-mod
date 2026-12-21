@@ -81,7 +81,7 @@ dialog = LAYOUT / "APKTOOL_RENAMED_0x7f0e049b.xml"
 replace_once(
     dialog,
     'n0:background="@drawable/APKTOOL_RENAMED_0x7f090986" n0:layout_width="match_parent" n0:layout_height="match_parent" n0:contentDescription="@string/APKTOOL_RENAMED_0x7f1402b7"',
-    'n0:background="@drawable/bmod_group_bar_bg" n0:layout_width="match_parent" n0:layout_height="match_parent" n0:layout_margin="8.0dp" n0:contentDescription="@string/APKTOOL_RENAMED_0x7f1402b7"',
+    'n0:background="@drawable/bmod_group_bar_bg" n0:layout_width="match_parent" n0:layout_height="match_parent" n0:layout_margin="8.0dp" n0:clipToOutline="true" n0:contentDescription="@string/APKTOOL_RENAMED_0x7f1402b7"',
 )
 
 # The dialog root is also given the glass surface. The child surface alone
@@ -89,7 +89,7 @@ replace_once(
 replace_once(
     dialog,
     '<org.chromium.chrome.browser.tasks.tab_management.TabGridDialogView n0:id="@id/dialog_parent_view" n0:visibility="gone"',
-    '<org.chromium.chrome.browser.tasks.tab_management.TabGridDialogView n0:id="@id/dialog_parent_view" n0:visibility="gone" n0:background="@drawable/bmod_group_bar_bg" n0:elevation="24.0dp" n0:translationY="-32.0dp"',
+    '<org.chromium.chrome.browser.tasks.tab_management.TabGridDialogView n0:id="@id/dialog_parent_view" n0:visibility="gone" n0:background="@android:color/transparent" n0:elevation="24.0dp" n0:translationY="-32.0dp"',
 )
 
 # Re-apply the dialog surface at runtime after Chromium initializes its views.
@@ -98,54 +98,166 @@ smali_text = dialog_smali.read_text(encoding="utf-8")
 smali_anchor = "    const v0, 0x7f010fb1"
 if smali_text.count(smali_anchor) != 1:
     raise SystemExit("TabGridDialogView.onFinishInflate insertion point changed")
-smali_runtime = """    # Force the rounded glass background onto the live dialog container.
-    const v1, 0x7f090a26
+smali_runtime = ""
+smali_text = smali_text.replace(smali_anchor, smali_runtime + smali_anchor, 1)"""
+smali_text = smali_text.replace(smali_anchor, smali_runtime + smali_anchor, 1)
+dialog_smali.write_text(smali_text, encoding="utf-8")
 
-    invoke-virtual {v0, v1}, Landroid/view/View;->setBackgroundResource(I)V
+# Keep the responsive margins inset after Chromium recalculates them.
+c_method = smali_text.split(".method public final c(I)V", 1)
+if len(c_method) != 2:
+    raise SystemExit("TabGridDialogView.c(I) was not found")
+c_body, c_tail = c_method[1].split(".end method", 1)
+c_margin_anchor = "    :goto_4\\n    iput v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGridDialogView;->f0:I"
+if c_body.count(c_margin_anchor) != 1:
+    raise SystemExit("TabGridDialogView responsive margin insertion point changed")
+c_body = c_body.replace(
+    c_margin_anchor,
+    "    :goto_4\\n"
+    "    const/high16 v0, 0x41000000\\n\\n"
+    "    invoke-static {v0}, Lbmod/Pill;->dp(F)I\\n\\n"
+    "    move-result v0\\n\\n"
+    "    add-int/2addr v1, v0\\n\\n"
+    "    add-int/2addr v2, v0\\n\\n"
+    "    add-int/2addr p1, v0\\n\\n"
+    "    iput v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGridDialogView;->f0:I",
+    1,
+)
+smali_text = c_method[0] + ".method public final c(I)V" + c_body + ".end method" + c_tail
 
-    # Chromium replaces the XML margin with match_parent in onFinishInflate.
-    # Reapply the intended 8dp inset to the live RelativeLayout params.
-    iget-object v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGridDialogView;->O:Landroid/widget/FrameLayout$LayoutParams;
+panel_style_method = """
+.method public final bmodApplyPanelStyle()V
+    .locals 4
 
-    invoke-virtual {v0}, Landroid/view/View;->getResources()Landroid/content/res/Resources;
+    iget-object v0, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGridDialogView;->L:Landroid/widget/RelativeLayout;
 
-    move-result-object v2
+    if-eqz v0, :bmod_panel_style_done
 
-    invoke-virtual {v2}, Landroid/content/res/Resources;->getDisplayMetrics()Landroid/util/DisplayMetrics;
+    invoke-virtual {p0}, Landroid/view/View;->getResources()Landroid/content/res/Resources;
 
-    move-result-object v2
+    move-result-object v1
 
-    iget v3, v2, Landroid/util/DisplayMetrics;->density:F
+    invoke-virtual {v1}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
 
-    const/high16 v2, 0x41000000
+    move-result-object v1
 
-    mul-float/2addr v2, v3
+    iget v1, v1, Landroid/content/res/Configuration;->uiMode:I
 
-    float-to-int v2, v2
+    and-int/lit8 v1, v1, 0x30
 
-    invoke-virtual {v1, v2, v2, v2, v2}, Landroid/view/ViewGroup$MarginLayoutParams;->setMargins(IIII)V
+    const/16 v2, 0x20
 
-    invoke-virtual {v0, v1}, Landroid/view/View;->setLayoutParams(Landroid/view/ViewGroup$LayoutParams;)V
+    const/4 v3, 0x0
 
-    # Clip child content to the rounded panel and put the panel above the
-    # dialog-frame overlay so the stock opaque frame cannot cover the glass.
+    if-ne v1, v2, :bmod_panel_light
+
+    const/4 v3, 0x1
+
+    :bmod_panel_light
+    invoke-virtual {p0}, Landroid/view/View;->getResources()Landroid/content/res/Resources;
+
+    move-result-object v1
+
+    invoke-virtual {v1}, Landroid/content/res/Resources;->getDisplayMetrics()Landroid/util/DisplayMetrics;
+
+    move-result-object v1
+
+    iget v1, v1, Landroid/util/DisplayMetrics;->density:F
+
+    const/high16 v2, 0x41c00000
+
+    mul-float/2addr v2, v1
+
+    invoke-static {v0, v3, v2}, Lbmod/Pill;->glass(Landroid/view/View;ZF)V
+
     const/4 v1, 0x1
 
     invoke-virtual {v0, v1}, Landroid/view/View;->setClipToOutline(Z)V
 
-    invoke-virtual {p0, v0}, Landroid/view/ViewGroup;->bringChildToFront(Landroid/view/View;)V
+    invoke-virtual {v0}, Landroid/view/View;->bringToFront()V
 
-    const/high16 v1, 0x41c00000
+    const/4 v1, 0x0
 
-    invoke-virtual {v0, v1}, Landroid/view/View;->setElevation(F)V
+    invoke-virtual {p0, v1}, Landroid/view/View;->setBackgroundColor(I)V
 
-    const/high16 v1, 0x41c00000
+    iget-object v0, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGridDialogView;->z:Landroid/widget/FrameLayout;
 
-    invoke-virtual {p0, v1}, Landroid/view/View;->setElevation(F)V
+    if-eqz v0, :bmod_panel_clear_list
+
+    invoke-virtual {v0, v1}, Landroid/view/View;->setBackgroundColor(I)V
+
+    :bmod_panel_clear_list
+    iget-object v0, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGridDialogView;->A:Landroid/widget/FrameLayout;
+
+    if-eqz v0, :bmod_panel_style_done
+
+    invoke-virtual {v0, v1}, Landroid/view/View;->setBackgroundColor(I)V
+
+    :bmod_panel_style_done
+    return-void
+.end method
 
 """
-smali_text = smali_text.replace(smali_anchor, smali_runtime + smali_anchor, 1)
+attach_method_anchor = ".method public final onAttachedToWindow()V"
+if smali_text.count(attach_method_anchor) != 1:
+    raise SystemExit("TabGridDialogView attach method insertion point changed")
+smali_text = smali_text.replace(attach_method_anchor, panel_style_method + attach_method_anchor, 1)
+
+finish_parts = smali_text.split(".method public final onFinishInflate()V", 1)
+if len(finish_parts) != 2:
+    raise SystemExit("TabGridDialogView.onFinishInflate was not found")
+finish_body, finish_tail = finish_parts[1].split(".end method", 1)
+if finish_body.count("    return-void") != 1:
+    raise SystemExit("TabGridDialogView.onFinishInflate return point changed")
+finish_body = finish_body.replace(
+    "    return-void",
+    "    invoke-virtual {p0}, Lorg/chromium/chrome/browser/tasks/tab_management/TabGridDialogView;->bmodApplyPanelStyle()V\\n\\n    return-void",
+    1,
+)
+smali_text = finish_parts[0] + ".method public final onFinishInflate()V" + finish_body + ".end method" + finish_tail
+
+for signature, call in (
+    (".method public final onAttachedToWindow()V",
+     "    invoke-virtual {p0, v0}, Lorg/chromium/chrome/browser/tasks/tab_management/TabGridDialogView;->c(I)V"),
+    (".method public final onConfigurationChanged(Landroid/content/res/Configuration;)V",
+     "    invoke-virtual {p0, p1}, Lorg/chromium/chrome/browser/tasks/tab_management/TabGridDialogView;->c(I)V"),
+):
+    parts = smali_text.split(signature, 1)
+    if len(parts) != 2:
+        raise SystemExit(f"TabGridDialogView method missing: {signature}")
+    body, tail = parts[1].split(".end method", 1)
+    if body.count(call) != 1:
+        raise SystemExit(f"TabGridDialogView layout call changed: {signature}")
+    body = body.replace(
+        call,
+        call + "\\n\\n    invoke-virtual {p0}, Lorg/chromium/chrome/browser/tasks/tab_management/TabGridDialogView;->bmodApplyPanelStyle()V",
+        1,
+    )
+    smali_text = parts[0] + signature + body + ".end method" + tail
+
 dialog_smali.write_text(smali_text, encoding="utf-8")
+
+tab_list_smali = Path("work/dec/smali_classes5/org/chromium/chrome/browser/tasks/tab_management/TabListRecyclerView.smali")
+tab_list_parts = tab_list_smali.read_text(encoding="utf-8").split(".method public constructor <init>(Landroid/content/Context;Landroid/util/AttributeSet;)V", 1)
+if len(tab_list_parts) != 2:
+    raise SystemExit("TabListRecyclerView constructor was not found")
+tab_list_body, tab_list_tail = tab_list_parts[1].split(".end method", 1)
+if tab_list_body.count("    .locals 0") != 1:
+    raise SystemExit("TabListRecyclerView constructor locals changed")
+tab_list_body = tab_list_body.replace("    .locals 0", "    .locals 1", 1)
+tab_list_anchor = "    invoke-direct {p0, p1, p2}, Landroidx/recyclerview/widget/RecyclerView;-><init>(Landroid/content/Context;Landroid/util/AttributeSet;)V"
+if tab_list_body.count(tab_list_anchor) != 1:
+    raise SystemExit("TabListRecyclerView super constructor call changed")
+tab_list_body = tab_list_body.replace(
+    tab_list_anchor,
+    tab_list_anchor + "\\n\\n    const/4 v0, 0x0\\n\\n    invoke-virtual {p0, v0}, Landroid/view/View;->setBackgroundColor(I)V",
+    1,
+)
+tab_list_smali.write_text(
+    tab_list_parts[0] + ".method public constructor <init>(Landroid/content/Context;Landroid/util/AttributeSet;)V" + tab_list_body + ".end method" + tab_list_tail,
+    encoding="utf-8",
+)
+
 
 # Keep the toolbar itself transparent so the header and grid share the parent.
 for name in ("APKTOOL_RENAMED_0x7f0e049c.xml", "APKTOOL_RENAMED_0x7f0e049d.xml"):
@@ -203,13 +315,75 @@ replace_once(
     ".method public static glass(Landroid/view/View;ZF)V",
 )
 
-# The TabGroupUiToolbarView is the floating group strip. Style its own root
-# with the omnibox glass treatment and float it above BottomContainer only
-# when both views share the same parent (the actual sibling/overlay case).
+# The group strip uses the same rounded, theme-aware surface as the omnibox.
+toolbar_layout = LAYOUT / "APKTOOL_RENAMED_0x7f0e00f0.xml"
+replace_once(
+    toolbar_layout,
+    'n0:background="@drawable/bmod_group_bar_bg" n0:clipToOutline="true"',
+    'n0:background="@android:color/transparent"',
+)
+alternate_toolbar = LAYOUT / "APKTOOL_RENAMED_0x7f0e01d9.xml"
+alternate_data = alternate_toolbar.read_text(encoding="utf-8")
+alternate_data = alternate_data.replace(
+    'n0:background="?APKTOOL_RENAMED_0x7f05018f"',
+    'n0:background="@android:color/transparent"',
+)
+alternate_toolbar.write_text(alternate_data, encoding="utf-8")
+
+# Round the site favicons without distorting their source artwork.
+favicon_layout = LAYOUT / "APKTOOL_RENAMED_0x7f0e04a2.xml"
+import re
+favicon_xml = favicon_layout.read_text(encoding="utf-8")
+favicon_image_pattern = re.compile(r'<ImageView(?=[^>]*n0:id="@id/favicon_image")[^>]*/>')
+favicon_matches = favicon_image_pattern.findall(favicon_xml)
+if len(favicon_matches) != 1:
+    raise SystemExit(
+        f"{favicon_layout}: expected one favicon_image ImageView, found {len(favicon_matches)}"
+    )
+favicon_image = favicon_matches[0]
+if "n0:scaleType=" not in favicon_image:
+    favicon_image_new = favicon_image[:-2] + (
+        ' n0:scaleType="centerInside"'
+        ' n0:background="@drawable/bmod_favicon_circle_clip"'
+        ' n0:clipToOutline="true" />'
+    )
+    favicon_xml = favicon_xml.replace(favicon_image, favicon_image_new, 1)
+    favicon_layout.write_text(favicon_xml, encoding="utf-8")
+
+pill_smali = Path("work/dec/smali_classes6/bmod/Pill.smali")
+replace_once(
+    pill_smali,
+    ".method static glass(Landroid/view/View;ZF)V",
+    ".method public static glass(Landroid/view/View;ZF)V",
+)
+replace_once(
+    pill_smali,
+    ".method static hideDist()F",
+    ".method public static hideDist()F",
+)
+replace_once(
+    pill_smali,
+    ".field static final EASE:Landroid/animation/TimeInterpolator;",
+    ".field public static final EASE:Landroid/animation/TimeInterpolator;",
+)
+
 group_toolbar_smali = Path(
     "work/dec/smali_classes5/org/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView.smali"
 )
 group_text = group_toolbar_smali.read_text(encoding="utf-8")
+field_anchor = ".field public z:Landroid/view/ViewGroup;"
+if group_text.count(field_anchor) != 1:
+    raise SystemExit("TabGroupUiToolbarView field insertion point changed")
+group_text = group_text.replace(
+    field_anchor,
+    field_anchor
+    + "\n\n"
+    + ".field public bmodBaseTranslationY:F\n"
+    + ".field public bmodGroupHidden:Z\n"
+    + ".field public bmodPositioned:Z",
+    1,
+)
+
 on_finish = group_text.split(".method public final onFinishInflate()V", 1)
 if len(on_finish) != 2:
     raise SystemExit("TabGroupUiToolbarView.onFinishInflate was not found")
@@ -218,8 +392,7 @@ if finish_body.count("    .locals 1") != 1:
     raise SystemExit("TabGroupUiToolbarView.onFinishInflate local register count changed")
 finish_body = finish_body.replace("    .locals 1", "    .locals 4", 1)
 finish_anchor = "    return-void"
-finish_runtime = """    # Match the omnibox's rounded translucent surface and theme colors.
-    invoke-virtual {p0}, Landroid/view/View;->getResources()Landroid/content/res/Resources;
+finish_runtime = """    invoke-virtual {p0}, Landroid/view/View;->getResources()Landroid/content/res/Resources;
 
     move-result-object v0
 
@@ -263,19 +436,34 @@ finish_runtime = """    # Match the omnibox's rounded translucent surface and th
 """
 if finish_body.count(finish_anchor) != 1:
     raise SystemExit("TabGroupUiToolbarView onFinishInflate return point changed")
-finish_body=finish_body.replace(finish_anchor, finish_runtime + finish_anchor, 1)
-group_text=on_finish[0]+".method public final onFinishInflate()V"+finish_body+".end method"+finish_tail
+finish_body = finish_body.replace(finish_anchor, finish_runtime + finish_anchor, 1)
+group_text = on_finish[0] + ".method public final onFinishInflate()V" + finish_body + ".end method" + finish_tail
 
-# Apply real layout margins to the group strip, not a visual-only translation.
-on_layout=group_text.split(".method public final onLayout(ZIIII)V",1)
-if len(on_layout)!=2:
+on_layout = group_text.split(".method public final onLayout(ZIIII)V", 1)
+if len(on_layout) != 2:
     raise SystemExit("TabGroupUiToolbarView.onLayout was not found")
-layout_body,layout_tail=on_layout[1].split(".end method",1)
-if layout_body.count("    .locals 0")!=1:
+layout_body, layout_tail = on_layout[1].split(".end method", 1)
+if layout_body.count("    .locals 0") != 1:
     raise SystemExit("TabGroupUiToolbarView.onLayout local register count changed")
-layout_body=layout_body.replace("    .locals 0","    .locals 7",1)
-layout_anchor="    invoke-super/range {p0 .. p5}, Landroid/widget/FrameLayout;->onLayout(ZIIII)V"
-layout_runtime="""    # Float the group strip above the lower controls when both are siblings.
+layout_body = layout_body.replace("    .locals 0", "    .locals 1", 1)
+layout_anchor = "    invoke-super/range {p0 .. p5}, Landroid/widget/FrameLayout;->onLayout(ZIIII)V"
+if layout_body.count(layout_anchor) != 1:
+    raise SystemExit("TabGroupUiToolbarView superclass layout call changed")
+layout_body = layout_body.replace(
+    layout_anchor,
+    layout_anchor + "\n\n    invoke-virtual {p0}, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodPositionAboveBottom()V",
+    1,
+)
+group_text = on_layout[0] + ".method public final onLayout(ZIIII)V" + layout_body + ".end method" + layout_tail
+
+position_method = """
+.method public final bmodPositionAboveBottom()V
+    .locals 8
+
+    iget-boolean v0, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodGroupHidden:Z
+
+    if-nez v0, :bmod_position_done
+
     invoke-virtual {p0}, Landroid/view/View;->getRootView()Landroid/view/View;
 
     move-result-object v0
@@ -284,181 +472,317 @@ layout_runtime="""    # Float the group strip above the lower controls when both
 
     invoke-virtual {v0, v1}, Landroid/view/View;->findViewById(I)Landroid/view/View;
 
-    move-result-object v0
-
-    if-eqz v0, :group_toolbar_position_done
-
-    invoke-virtual {v0}, Landroid/view/View;->getParent()Landroid/view/ViewParent;
-
     move-result-object v1
 
-    invoke-virtual {p0}, Landroid/view/View;->getParent()Landroid/view/ViewParent;
+    if-eqz v1, :bmod_position_done
 
-    move-result-object v2
+    invoke-virtual {v1}, Landroid/view/View;->getHeight()I
 
-    if-ne v1, v2, :group_toolbar_position_done
+    move-result v2
 
-    invoke-virtual {v0}, Landroid/view/View;->getHeight()I
+    if-lez v2, :bmod_position_done
 
-    move-result v1
+    invoke-virtual {p0}, Landroid/view/View;->getHeight()I
 
-    if-lez v1, :group_toolbar_position_done
+    move-result v3
 
-    invoke-virtual {p0}, Landroid/view/View;->getLayoutParams()Landroid/view/ViewGroup$LayoutParams;
+    if-lez v3, :bmod_position_done
 
-    move-result-object v2
+    const/4 v4, 0x2
 
-    instance-of v3, v2, Landroid/view/ViewGroup$MarginLayoutParams;
+    new-array v4, v4, [I
 
-    if-eqz v3, :group_toolbar_position_done
+    invoke-virtual {p0, v4}, Landroid/view/View;->getLocationInWindow([I)V
 
-    check-cast v2, Landroid/view/ViewGroup$MarginLayoutParams;
+    const/4 v5, 0x1
+
+    aget v6, v4, v5
+
+    add-int/2addr v6, v3
+
+    invoke-virtual {v1, v4}, Landroid/view/View;->getLocationInWindow([I)V
+
+    aget v7, v4, v5
+
+    sub-int/2addr v7, v6
 
     invoke-virtual {p0}, Landroid/view/View;->getResources()Landroid/content/res/Resources;
 
-    move-result-object v3
+    move-result-object v0
 
-    invoke-virtual {v3}, Landroid/content/res/Resources;->getDisplayMetrics()Landroid/util/DisplayMetrics;
+    invoke-virtual {v0}, Landroid/content/res/Resources;->getDisplayMetrics()Landroid/util/DisplayMetrics;
 
-    move-result-object v3
+    move-result-object v0
 
-    iget v3, v3, Landroid/util/DisplayMetrics;->density:F
+    iget v0, v0, Landroid/util/DisplayMetrics;->density:F
 
-    const/high16 v4, 0x41000000
+    const/high16 v2, 0x41000000
 
-    mul-float/2addr v4, v3
+    mul-float/2addr v2, v0
 
-    float-to-int v4, v4
+    float-to-int v2, v2
 
-    add-int/2addr v1, v4
+    sub-int/2addr v7, v2
 
-    const/high16 v5, 0x41400000
+    int-to-float v7, v7
 
-    mul-float/2addr v5, v3
+    invoke-virtual {p0}, Landroid/view/View;->getTranslationY()F
 
-    float-to-int v5, v5
+    move-result v0
 
-    iget v6, v2, Landroid/view/ViewGroup$MarginLayoutParams;->bottomMargin:I
+    add-float/2addr v7, v0
 
-    if-ne v6, v1, :group_toolbar_apply_position
+    invoke-virtual {p0, v7}, Landroid/view/View;->setTranslationY(F)V
 
-    iget v6, v2, Landroid/view/ViewGroup$MarginLayoutParams;->leftMargin:I
+    invoke-virtual {p0}, Landroid/view/View;->getParent()Landroid/view/ViewParent;
 
-    if-ne v6, v5, :group_toolbar_apply_position
+    move-result-object v0
 
-    iget v6, v2, Landroid/view/ViewGroup$MarginLayoutParams;->rightMargin:I
+    :bmod_clip_parent_loop
+    instance-of v1, v0, Landroid/view/ViewGroup;
 
-    if-ne v6, v5, :group_toolbar_apply_position
+    if-eqz v1, :bmod_clip_parent_done
 
-    goto :group_toolbar_position_done
+    check-cast v0, Landroid/view/ViewGroup;
 
-    :group_toolbar_apply_position
-    iput v1, v2, Landroid/view/ViewGroup$MarginLayoutParams;->bottomMargin:I
+    const/4 v1, 0x0
 
-    iput v5, v2, Landroid/view/ViewGroup$MarginLayoutParams;->leftMargin:I
+    invoke-virtual {v0, v1}, Landroid/view/ViewGroup;->setClipChildren(Z)V
 
-    iput v5, v2, Landroid/view/ViewGroup$MarginLayoutParams;->rightMargin:I
+    invoke-virtual {v0, v1}, Landroid/view/ViewGroup;->setClipToPadding(Z)V
 
-    invoke-virtual {p0, v2}, Landroid/view/View;->setLayoutParams(Landroid/view/ViewGroup$LayoutParams;)V
+    invoke-virtual {v0}, Landroid/view/View;->getParent()Landroid/view/ViewParent;
 
-    :group_toolbar_position_done
+    move-result-object v0
+
+    if-eqz v0, :bmod_clip_parent_done
+
+    goto :bmod_clip_parent_loop
+
+    :bmod_clip_parent_done
+    invoke-virtual {p0}, Landroid/view/View;->bringToFront()V
+
+    const/high16 v0, 0x41800000
+
+    invoke-static {v0}, Lbmod/Pill;->dp(F)I
+
+    move-result v0
+
+    int-to-float v0, v0
+
+    invoke-virtual {p0, v0}, Landroid/view/View;->setElevation(F)V
+
+    invoke-virtual {p0}, Landroid/view/View;->getTranslationY()F
+
+    move-result v0
+
+    iput v0, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodBaseTranslationY:F
+
+    const/4 v0, 0x1
+
+    iput-boolean v0, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodPositioned:Z
+
+    :bmod_position_done
+    return-void
+.end method
+
+.method public final animateWithPill(Z)V
+    .locals 3
+
+    iget-boolean v0, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodPositioned:Z
+
+    if-nez v0, :bmod_animate_ready
+
+    invoke-virtual {p0}, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodPositionAboveBottom()V
+
+    :bmod_animate_ready
+    if-eqz p1, :bmod_animate_show
+
+    const/4 v0, 0x1
+
+    iput-boolean v0, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodGroupHidden:Z
+
+    const/4 v0, 0x0
+
+    invoke-virtual {p0, v0}, Landroid/view/View;->setClickable(Z)V
+
+    invoke-virtual {p0}, Landroid/view/View;->animate()Landroid/view/ViewPropertyAnimator;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Landroid/view/ViewPropertyAnimator;->cancel()V
+
+    invoke-virtual {p0}, Landroid/view/View;->animate()Landroid/view/ViewPropertyAnimator;
+
+    move-result-object v0
+
+    iget v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodBaseTranslationY:F
+
+    invoke-static {}, Lbmod/Pill;->hideDist()F
+
+    move-result v2
+
+    add-float/2addr v1, v2
+
+    invoke-virtual {v0, v1}, Landroid/view/ViewPropertyAnimator;->translationY(F)Landroid/view/ViewPropertyAnimator;
+
+    move-result-object v0
+
+    const/4 v1, 0x0
+
+    invoke-virtual {v0, v1}, Landroid/view/ViewPropertyAnimator;->alpha(F)Landroid/view/ViewPropertyAnimator;
+
+    move-result-object v0
+
+    const-wide/16 v1, 0x8c
+
+    invoke-virtual {v0, v1, v2}, Landroid/view/ViewPropertyAnimator;->setDuration(J)Landroid/view/ViewPropertyAnimator;
+
+    move-result-object v0
+
+    sget-object v1, Lbmod/Pill;->EASE:Landroid/animation/TimeInterpolator;
+
+    invoke-virtual {v0, v1}, Landroid/view/ViewPropertyAnimator;->setInterpolator(Landroid/animation/TimeInterpolator;)Landroid/view/ViewPropertyAnimator;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Landroid/view/ViewPropertyAnimator;->start()V
+
+    return-void
+
+    :bmod_animate_show
+    const/4 v0, 0x0
+
+    iput-boolean v0, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodGroupHidden:Z
+
+    invoke-virtual {p0, v0}, Landroid/view/View;->setVisibility(I)V
+
+    const/4 v0, 0x1
+
+    invoke-virtual {p0, v0}, Landroid/view/View;->setClickable(Z)V
+
+    iget v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodBaseTranslationY:F
+
+    invoke-virtual {p0, v1}, Landroid/view/View;->setTranslationY(F)V
+
+    invoke-virtual {p0}, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodPositionAboveBottom()V
+
+    invoke-virtual {p0}, Landroid/view/View;->animate()Landroid/view/ViewPropertyAnimator;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Landroid/view/ViewPropertyAnimator;->cancel()V
+
+    invoke-virtual {p0}, Landroid/view/View;->animate()Landroid/view/ViewPropertyAnimator;
+
+    move-result-object v0
+
+    iget v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodBaseTranslationY:F
+
+    invoke-virtual {v0, v1}, Landroid/view/ViewPropertyAnimator;->translationY(F)Landroid/view/ViewPropertyAnimator;
+
+    move-result-object v0
+
+    const/high16 v1, 0x3f800000
+
+    invoke-virtual {v0, v1}, Landroid/view/ViewPropertyAnimator;->alpha(F)Landroid/view/ViewPropertyAnimator;
+
+    move-result-object v0
+
+    const-wide/16 v1, 0x8c
+
+    invoke-virtual {v0, v1, v2}, Landroid/view/ViewPropertyAnimator;->setDuration(J)Landroid/view/ViewPropertyAnimator;
+
+    move-result-object v0
+
+    sget-object v1, Lbmod/Pill;->EASE:Landroid/animation/TimeInterpolator;
+
+    invoke-virtual {v0, v1}, Landroid/view/ViewPropertyAnimator;->setInterpolator(Landroid/animation/TimeInterpolator;)Landroid/view/ViewPropertyAnimator;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Landroid/view/ViewPropertyAnimator;->start()V
+
+    return-void
+.end method
 """
-if layout_body.count(layout_anchor)!=1:
-    raise SystemExit("TabGroupUiToolbarView.onLayout insertion point changed")
-layout_body=layout_body.replace(layout_anchor,layout_anchor+"\n\n"+layout_runtime,1)
-group_text=on_layout[0]+".method public final onLayout(ZIIII)V"+layout_body+".end method"+layout_tail
-group_toolbar_smali.write_text(group_text,encoding="utf-8")
+group_text = group_text + position_method
+group_toolbar_smali.write_text(group_text, encoding="utf-8")
 
-# Put the floating omnibox above the group strip, while retaining its normal
-# 34dp inset when the group strip is absent or not laid out.
-pill_on_layout = pill_smali.read_text(encoding="utf-8")
-pill_method = pill_on_layout.split(".method static onLayout()V",1)
-if len(pill_method)!=2:
-    raise SystemExit("Pill.onLayout was not found")
-pill_body,pill_tail=pill_method[1].split(".end method",1)
-if pill_body.count("    .locals 12")!=1:
-    raise SystemExit("Pill.onLayout register count changed")
-pill_body=pill_body.replace("    .locals 12","    .locals 18",1)
-pill_anchor="    add-int/2addr v7, v5"
-pill_runtime="""    # If the group strip is visible, place the omnibox 8dp above its top.
-    sget-object v12, Lbmod/Pill;->sBar:Landroid/widget/FrameLayout;
+pill_text = pill_smali.read_text(encoding="utf-8")
+group_helper = """
+.method static groupToolbar(Z)V
+    .locals 2
 
-    invoke-virtual {v12}, Landroid/view/View;->getRootView()Landroid/view/View;
+    sget-object v0, Lbmod/Pill;->sAct:Ljava/lang/ref/WeakReference;
 
-    move-result-object v12
+    if-eqz v0, :bmod_group_dispatch_done
 
-    const v13, 0x7f010fcc
+    invoke-virtual {v0}, Ljava/lang/ref/WeakReference;->get()Ljava/lang/Object;
 
-    invoke-virtual {v12, v13}, Landroid/view/View;->findViewById(I)Landroid/view/View;
+    move-result-object v0
 
-    move-result-object v13
+    instance-of v1, v0, Landroid/app/Activity;
 
-    if-eqz v13, :group_toolbar_not_visible
+    if-eqz v1, :bmod_group_dispatch_done
 
-    invoke-virtual {v13}, Landroid/view/View;->getVisibility()I
+    check-cast v0, Landroid/app/Activity;
 
-    move-result v14
+    const v1, 0x7f010fcc
 
-    if-nez v14, :group_toolbar_not_visible
+    invoke-virtual {v0, v1}, Landroid/app/Activity;->findViewById(I)Landroid/view/View;
 
-    invoke-virtual {v13}, Landroid/view/View;->getHeight()I
+    move-result-object v0
 
-    move-result v14
+    if-eqz v0, :bmod_group_dispatch_done
 
-    if-lez v14, :group_toolbar_not_visible
+    check-cast v0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;
 
-    const/4 v15, 0x2
+    invoke-virtual {v0, p0}, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->animateWithPill(Z)V
 
-    new-array v15, v15, [I
-
-    invoke-virtual {v13, v15}, Landroid/view/View;->getLocationInWindow([I)V
-
-    const/4 v14, 0x1
-
-    aget v9, v15, v14
-
-    sget-object v13, Lbmod/Pill;->sBar:Landroid/widget/FrameLayout;
-
-    invoke-virtual {v13, v15}, Landroid/view/View;->getLocationInWindow([I)V
-
-    aget v8, v15, v14
-
-    invoke-virtual {v13}, Landroid/view/View;->getHeight()I
-
-    move-result v14
-
-    add-int/2addr v8, v14
-
-    sub-int/2addr v8, v9
-
-    const/high16 v14, 0x41000000
-
-    invoke-static {v14}, Lbmod/Pill;->dp(F)I
-
-    move-result v14
-
-    add-int/2addr v8, v14
-
-    move v7, v8
-
-    :group_toolbar_not_visible
+    :bmod_group_dispatch_done
+    return-void
+.end method
 """
-if pill_body.count(pill_anchor)!=1:
-    raise SystemExit("Pill.onLayout bottom margin insertion point changed")
-pill_body=pill_body.replace(pill_anchor,pill_anchor+"\n\n"+pill_runtime,1)
-pill_on_layout=pill_method[0]+".method static onLayout()V"+pill_body+".end method"+pill_tail
-pill_smali.write_text(pill_on_layout,encoding="utf-8")
+hide_dist_start = pill_text.index(".method public static hideDist()F")
+hide_dist_end = pill_text.index(".end method", hide_dist_start) + len(".end method")
+pill_text = pill_text[:hide_dist_end] + "\n\n" + group_helper + pill_text[hide_dist_end:]
 
-# Runtime/source guards for the floating stack and round site icons.
+hide_start = pill_text.index(".method static hideByScroll()V")
+hide_end = pill_text.index(".end method", hide_start)
+hide_body = pill_text[hide_start:hide_end]
+hide_state = "    sput-boolean v3, Lbmod/Pill;->sScrollHidden:Z"
+if hide_body.count(hide_state) != 1:
+    raise SystemExit("Pill.hideByScroll state transition changed")
+hide_body = hide_body.replace(
+    hide_state,
+    hide_state + "\n\n    invoke-static {v3}, Lbmod/Pill;->groupToolbar(Z)V",
+    1,
+)
+pill_text = pill_text[:hide_start] + hide_body + pill_text[hide_end:]
+
+show_start = pill_text.index(".method static showByScroll()V")
+show_end = pill_text.index(".end method", show_start)
+show_body = pill_text[show_start:show_end]
+show_anchor = "    const/4 v3, 0x0\n\n    const/4 v2, 0x0"
+if show_body.count(show_anchor) != 1:
+    raise SystemExit("Pill.showByScroll entry point changed")
+show_body = show_body.replace(
+    show_anchor,
+    show_anchor + "\n\n    invoke-static {v3}, Lbmod/Pill;->groupToolbar(Z)V",
+    1,
+)
+pill_text = pill_text[:show_start] + show_body + pill_text[show_end:]
+pill_smali.write_text(pill_text, encoding="utf-8")
+
 group_check = group_toolbar_smali.read_text(encoding="utf-8")
-if "Lbmod/Pill;->glass(Landroid/view/View;ZF)V" not in group_check:
-    raise SystemExit("Omnibox glass styling is not applied to TabGroupUiToolbarView")
-if "0x7f01024b" not in group_check or "bottomMargin:I" not in group_check:
-    raise SystemExit("Group strip is not positioned above BottomContainer")
+if "bmodPositionAboveBottom()V" not in group_check or "getLocationInWindow([I)V" not in group_check:
+    raise SystemExit("Group strip is not aligned above the live BottomContainer")
+if "animateWithPill(Z)V" not in group_check or "->hideDist()F" not in group_check:
+    raise SystemExit("Group strip does not share the omnibox hide distance")
 pill_check = pill_smali.read_text(encoding="utf-8")
-pill_layout_check = pill_check.split(".method static onLayout()V",1)[1].split(".end method",1)[0]
-if "0x7f010fcc" not in pill_layout_check or "getLocationInWindow([I)V" not in pill_layout_check:
-    raise SystemExit("Omnibox is not stacked above the live group strip")
+if pill_check.count("invoke-static {v3}, Lbmod/Pill;->groupToolbar(Z)V") != 2:
+    raise SystemExit("Pill hide and show transitions are not both linked to the group strip")
 favicon_check = favicon_layout.read_text(encoding="utf-8")
 if 'n0:scaleType="centerInside"' not in favicon_check or 'n0:clipToOutline="true"' not in favicon_check:
     raise SystemExit("Circular, non-distorting favicon rendering is missing")
@@ -501,8 +825,8 @@ if 'n0:background="@drawable/bmod_group_bar_bg"' not in check or 'n0:translation
     raise SystemExit("Expanded tab-grid dialog panel background/top offset is missing")
 
 dialog_smali_check = dialog_smali.read_text(encoding="utf-8")
-if 'const v1, 0x7f090a26' not in dialog_smali_check or 'setBackgroundResource(I)V' not in dialog_smali_check:
-    raise SystemExit("Runtime dialog background re-application is missing")
+if 'bmodApplyPanelStyle()V' not in dialog_smali_check or 'Lbmod/Pill;->glass(Landroid/view/View;ZF)V' not in dialog_smali_check:
+    raise SystemExit("Runtime dialog glass panel re-application is missing")
 toolbar = 'n0:id="@id/tab_grid_dialog_toolbar_container"'
 grid = 'n0:id="@id/tab_grid_dialog_recycler_view_container"'
 if check.index(toolbar) >= check.index(grid) or 'n0:layout_below="@id/tab_grid_dialog_toolbar_container"' not in check:
