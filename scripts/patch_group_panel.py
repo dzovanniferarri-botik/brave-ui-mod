@@ -92,6 +92,30 @@ smali_runtime = """    # Force the rounded glass background onto the live dialog
 
     invoke-virtual {v0, v1}, Landroid/view/View;->setBackgroundResource(I)V
 
+    # Chromium replaces the XML margin with match_parent in onFinishInflate.
+    # Reapply the intended 8dp inset to the live RelativeLayout params.
+    iget-object v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGridDialogView;->O:Landroid/widget/FrameLayout$LayoutParams;
+
+    invoke-virtual {v0}, Landroid/view/View;->getResources()Landroid/content/res/Resources;
+
+    move-result-object v2
+
+    invoke-virtual {v2}, Landroid/content/res/Resources;->getDisplayMetrics()Landroid/util/DisplayMetrics;
+
+    move-result-object v2
+
+    iget v3, v2, Landroid/util/DisplayMetrics;->density:F
+
+    const/high16 v2, 0x41000000
+
+    mul-float/2addr v2, v3
+
+    float-to-int v2, v2
+
+    invoke-virtual {v1, v2, v2, v2, v2}, Landroid/view/ViewGroup$MarginLayoutParams;->setMargins(IIII)V
+
+    invoke-virtual {v0, v1}, Landroid/view/View;->setLayoutParams(Landroid/view/ViewGroup$LayoutParams;)V
+
     # Clip child content to the rounded panel and put the panel above the
     # dialog-frame overlay so the stock opaque frame cannot cover the glass.
     const/4 v1, 0x1
