@@ -70,7 +70,7 @@ update_tag(card, '<View n1:id="@id/card_wrapper"', {
     "n1:background": "@drawable/brave_mod_tab_card",
     "n1:clipToOutline": "true",
 })
-update_tag(card, '<View n1:layout_gravity="center_vertical" n1:id="@id/card_view"', {
+update_tag(card, '<View n1:layout_gravity="center" n1:id="@id/card_view"', {
     "n1:background": "@drawable/brave_mod_tab_card",
     "n1:clipToOutline": "true",
 })
