@@ -43,7 +43,7 @@ jobs:
         shell: bash
         run: |
           cd work/dec
-          IDS='dialog_container_view|hub_overlay_container|hub_main_container|hub_bottom_toolbar|hub_toolbar|tab_grid_dialog_toolbar_container|tab_grid_dialog_recycler_view_container'
+          IDS='dialog_container_view|hub_overlay_container|group_title|toolbar_new_tab_button|toolbar_menu_button|tab_grid_dialog_toolbar_container'
           O=../../out/ui
           mkdir -p "$O"
           grep -rlE "@id/($IDS)" res/layout* > "$O/layouts.txt" || true
@@ -58,7 +58,7 @@ jobs:
           done < "$O/layouts.txt"
           sort -u "$O/smali.txt" | head -60 > "$O/smali.sorted"
           while read -r f; do cp --parents "$f" "$O"; done < "$O/smali.sorted"
-          cp res/values/public.xml res/values/ids.xml "$O" 2>/dev/null || true
+          cp res/values/public.xml res/values/ids.xml res/values/colors.xml res/values-night/colors.xml "$O" 2>/dev/null || true
           find "$O" -type f | sort
 
       - uses: actions/upload-artifact@v4
