@@ -11,7 +11,7 @@ candidates = []
 # and carry that exact descriptor into both the hook and helper signatures.
 for path in root.glob("smali*/**/*.smali"):
     data = path.read_text(encoding="utf-8", errors="replace")
-    match = re.search(r"^\\.class\\s+[^\\n]*?\\s+(L(?:[^;]*/)?yt2;)", data, re.M)
+    match = re.search(r"^\.class\s+[^\n]*?\s+(L(?:[^;]*/)?yt2;)", data, re.M)
     if match:
         candidates.append((path, data, match.group(1)))
 
@@ -32,11 +32,11 @@ marker = "Lcom/brave/browser/mod/GroupAddressBarOffset;->apply"
 if marker in method:
     raise SystemExit("Address-bar lifecycle hook already installed")
 
-registers = re.search(r"^\\s*\\.(?:locals|registers)\\s+\\d+\\s*$", method, re.M)
+registers = re.search(r"^\s*\.(?:locals|registers)\s+\d+\s*$", method, re.M)
 if not registers:
     raise SystemExit("Could not locate m26414c register declaration")
 insert_at = registers.end()
-hook = f"\\n    invoke-static {{p0, p1}}, Lcom/brave/browser/mod/GroupAddressBarOffset;->apply({class_desc}Ljava/util/List;)V"
+hook = f"\n    invoke-static {{p0, p1}}, Lcom/brave/browser/mod/GroupAddressBarOffset;->apply({class_desc}Ljava/util/List;)V"
 method = method[:insert_at] + hook + method[insert_at:]
 data = data[:start] + method + data[end:]
 path.write_text(data, encoding="utf-8")
