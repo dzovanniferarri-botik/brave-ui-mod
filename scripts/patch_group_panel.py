@@ -20,11 +20,16 @@ def replace_once(path: Path, old: str, new: str) -> None:
 # default (day) resource set. Resolve it through the same theme surface used
 # by the original expanded-group dialog instead.
 panel_drawable = Path("work/dec/res/drawable/bmod_group_bar_bg.xml")
-replace_once(
-    panel_drawable,
-    'android:color="@color/APKTOOL_RENAMED_0x7f070ae7"',
-    'android:color="?APKTOOL_RENAMED_0x7f05018f"',
+panel_drawable.write_text(
+    '<?xml version="1.0" encoding="utf-8"?>\\n'
+    '<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">\\n'
+    '    <solid android:color="#B31D2229" />\\n'
+    '    <stroke android:width="1.0dp" android:color="#40FFFFFF" />\\n'
+    '    <corners android:radius="24.0dp" />\\n'
+    '</shape>\\n',
+    encoding="utf-8",
 )
+
 
 # The actual expanded-group overlay is tab_group_ui_dialog_container in the
 # activity root (02da/02db). Keep its original themed background. It was
