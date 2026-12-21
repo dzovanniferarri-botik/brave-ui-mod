@@ -161,3 +161,5 @@ jobs:
           name: brave-patched
           path: out/
           retention-days: 7
+
+# Rebuild after group dialog background and toolbar positioning update.
