@@ -30,36 +30,117 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           mkdir -p work out
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$ASSET" --dir work
+          test -f "work/$ASSET"
           mv "work/$ASSET" work/original.apk
 
       - name: Decode with apktool 3.0.3
         run: |
+          set -euo pipefail
           curl -fsSL -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar
           java -jar apktool.jar d -f -o work/dec work/original.apk
 
-      - name: Collect group dialog and Hub files
+      - name: Collect UI resources, layouts and related smali
         shell: bash
         run: |
+          set -euo pipefail
           cd work/dec
-          IDS='dialog_container_view|hub_overlay_container|group_title|toolbar_new_tab_button|toolbar_menu_button|tab_grid_dialog_toolbar_container'
-          O=../../out/ui
-          mkdir -p "$O"
-          grep -rlE "@id/($IDS)" res/layout* > "$O/layouts.txt" || true
-          while read -r f; do cp --parents "$f" "$O"; done < "$O/layouts.txt"
-          : > "$O/smali.txt"
-          while read -r f; do
-            name=$(basename "$f" .xml)
-            id=$(grep -oP "type=\"layout\" name=\"$name\" id=\"\K0x[0-9a-f]+" res/values/public.xml | head -1 || true)
-            [ -z "$id" ] && id=$(echo "$name" | grep -oE '0x7f0e[0-9a-f]{4}' | head -1 || true)
+          O="$GITHUB_WORKSPACE/out/ui"
+          mkdir -p "$O"/{layouts,drawables,colors,values,smali,metadata}
+
+          # IDs requested across the previous and current extraction plans.
+          ID_RE='dialog_container_view|hub_overlay_container|hub_main_container|hub_bottom_toolbar|hub_toolbar|group_title|toolbar_new_tab_button|toolbar_menu_button|tab_grid_dialog_toolbar_container|tab_grid_dialog_recycler_view_container|bottom_controls_wrapper|tab_group_ui_toolbar_view|tab_group_ui_dialog_container|address_bar|location_bar|omnibox'
+
+          # Preserve the complete resource symbol tables and manifest metadata.
+          for f in AndroidManifest.xml apktool.yml res/values/public.xml res/values/ids.xml; do
+            if [ -f "$f" ]; then cp --parents "$f" "$O/metadata"; fi
+          done
+
+          # Save all layouts: layouts can reference target views indirectly or through
+          # alternative qualifiers, so filtering only direct @id references is unsafe.
+          find res -type f -path '*/layout*/*.xml' -print0 | sort -z > "$O/metadata/all-layouts.list"
+          while IFS= read -r -d '' f; do
+            cp --parents "$f" "$O/layouts"
+          done < "$O/metadata/all-layouts.list"
+
+          # Explicitly record layouts containing target IDs or relevant component names.
+          : > "$O/metadata/matched-layouts.txt"
+          while IFS= read -r -d '' f; do
+            if grep -Eiq "@(\+)?id/($ID_RE)([^[:alnum:]_]|$)|tab.?group|tab.?grid|bottom.?controls|address.?bar|location.?bar|omnibox|hub.?toolbar" "$f"; then
+              printf '%s\n' "$f" >> "$O/metadata/matched-layouts.txt"
+            fi
+          done < "$O/metadata/all-layouts.list"
+
+          # Include every drawable and color resource, including night/land/other
+          # qualifiers. This ensures referenced backgrounds, shapes and selectors exist.
+          find res -type f \( -path '*/drawable*/*' -o -path '*/color*/*' \) -print0 | sort -z > "$O/metadata/all-visual-resources.list"
+          while IFS= read -r -d '' f; do
+            cp --parents "$f" "$O/drawables"
+          done < "$O/metadata/all-visual-resources.list"
+
+          # Values XML carry styles, themes, dimensions, colors and aliases used by
+          # the UI. Keep all values variants instead of copying only colors.xml.
+          find res -type f -path '*/values*/*.xml' -print0 | sort -z > "$O/metadata/all-values.list"
+          while IFS= read -r -d '' f; do
+            cp --parents "$f" "$O/values"
+          done < "$O/metadata/all-values.list"
+
+          # Extract every smali file referencing target resource IDs, plus classes
+          # whose names/content identify the tab, toolbar, Hub or omnibox components.
+          : > "$O/metadata/relevant-smali.txt"
+          find smali* -type f -name '*.smali' -print0 2>/dev/null |
+          while IFS= read -r -d '' f; do
+            if grep -Eiq 'TabGroupUi|TabGridDialog|TabListRecyclerView|TabGroup|bottom_controls_wrapper|tab_group_ui|tab_grid_dialog|hub_overlay_container|hub_bottom_toolbar|omnibox|location_bar|address_bar' "$f" ||
+               grep -Eiq 'tab_group_ui_toolbar_view|tab_group_ui_dialog_container|bottom_controls_wrapper|tab_grid_dialog_toolbar_container' "$f"; then
+              printf '%s\n' "$f" >> "$O/metadata/relevant-smali.txt"
+            fi
+          done
+
+          # Resource-ID-based references catch obfuscated coordinator classes.
+          if [ -f res/values/public.xml ]; then
+            grep -E "name=\"($ID_RE)\"" res/values/public.xml |
+              grep -oE '0x[0-9a-fA-F]+' | sort -u > "$O/metadata/target-resource-ids.txt" || true
+          fi
+          while read -r id; do
             [ -z "$id" ] && continue
-            grep -rlF "$id" smali* >> "$O/smali.txt" || true
-          done < "$O/layouts.txt"
-          sort -u "$O/smali.txt" | head -60 > "$O/smali.sorted"
-          while read -r f; do cp --parents "$f" "$O"; done < "$O/smali.sorted"
-          cp res/values/public.xml res/values/ids.xml res/values/colors.xml res/values-night/colors.xml "$O" 2>/dev/null || true
-          find "$O" -type f | sort
+            grep -rlF "$id" smali* --include='*.smali' >> "$O/metadata/relevant-smali.txt" 2>/dev/null || true
+          done < "$O/metadata/target-resource-ids.txt"
+
+          sort -u "$O/metadata/relevant-smali.txt" -o "$O/metadata/relevant-smali.txt"
+          while IFS= read -r f; do
+            [ -f "$f" ] && cp --parents "$f" "$O/smali"
+          done < "$O/metadata/relevant-smali.txt"
+
+          # Report exact requested symbols and whether they exist in public.xml.
+          : > "$O/metadata/target-symbols-report.txt"
+          for symbol in dialog_container_view hub_overlay_container hub_main_container hub_bottom_toolbar hub_toolbar group_title toolbar_new_tab_button toolbar_menu_button tab_grid_dialog_toolbar_container tab_grid_dialog_recycler_view_container bottom_controls_wrapper tab_group_ui_toolbar_view tab_group_ui_dialog_container; do
+            if grep -Eq "name=\"$symbol\"" res/values/public.xml 2>/dev/null; then
+              printf 'FOUND\t%s\n' "$symbol" >> "$O/metadata/target-symbols-report.txt"
+            else
+              printf 'NOT_FOUND_IN_PUBLIC_XML\t%s\n' "$symbol" >> "$O/metadata/target-symbols-report.txt"
+            fi
+          done
+
+          {
+            echo "APK: $ASSET"
+            echo "Release tag: $TAG"
+            echo "Layouts copied: $(find "$O/layouts" -type f | wc -l)"
+            echo "Drawable/color resources copied: $(find "$O/drawables" -type f | wc -l)"
+            echo "Values XML copied: $(find "$O/values" -type f | wc -l)"
+            echo "Smali files copied: $(find "$O/smali" -type f | wc -l)"
+            echo
+            echo "Matched layouts:"
+            cat "$O/metadata/matched-layouts.txt"
+            echo
+            echo "Target symbols:"
+            cat "$O/metadata/target-symbols-report.txt"
+          } > "$O/REPORT.txt"
+
+          find "$O" -type f | sort > "$O/metadata/archive-file-list.txt"
+          echo "Extraction summary:"
+          cat "$O/REPORT.txt"
 
       - uses: actions/upload-artifact@v4
         with:
