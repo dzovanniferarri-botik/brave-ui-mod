@@ -16,19 +16,28 @@ def replace_once(path: Path, old: str, new: str) -> None:
     path.write_text(data.replace(old, new, 1), encoding="utf-8")
 
 
-# The custom panel drawable previously referenced a colour absent from the
-# default (day) resource set. Resolve it through the same theme surface used
-# by the original expanded-group dialog instead.
+# Theme-aware translucent panel surfaces. Alpha B3 = 70% opacity.
+# Light theme uses a charcoal-grey glass surface; dark theme uses a lighter
+# graphite surface so the panel remains distinguishable from the page.
+drawable_xml = """<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#B3404040" />
+    <stroke android:width="1.0dp" android:color="#40FFFFFF" />
+    <corners android:radius="24.0dp" />
+</shape>
+"""
+night_drawable_xml = """<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#B34A5058" />
+    <stroke android:width="1.0dp" android:color="#30FFFFFF" />
+    <corners android:radius="24.0dp" />
+</shape>
+"""
 panel_drawable = Path("work/dec/res/drawable/bmod_group_bar_bg.xml")
-panel_drawable.write_text(
-    '<?xml version="1.0" encoding="utf-8"?>\\n'
-    '<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">\\n'
-    '    <solid android:color="#B31D2229" />\\n'
-    '    <stroke android:width="1.0dp" android:color="#40FFFFFF" />\\n'
-    '    <corners android:radius="24.0dp" />\\n'
-    '</shape>\\n',
-    encoding="utf-8",
-)
+panel_drawable.write_text(drawable_xml, encoding="utf-8")
+night_dir = Path("work/dec/res/drawable-night")
+night_dir.mkdir(parents=True, exist_ok=True)
+(night_dir / "bmod_group_bar_bg.xml").write_text(night_drawable_xml, encoding="utf-8")
 
 
 # The actual expanded-group overlay is tab_group_ui_dialog_container in the
@@ -69,7 +78,7 @@ card = LAYOUT / "APKTOOL_RENAMED_0x7f0e049a.xml"
 replace_once(
     card,
     'n1:id="@id/action_button" n1:padding="@dimen/APKTOOL_RENAMED_0x7f080cf8" n1:layout_width="@dimen/APKTOOL_RENAMED_0x7f080cf9"',
-    'n1:id="@id/action_button" n1:scaleType="centerInside" n1:padding="@dimen/APKTOOL_RENAMED_0x7f080cf8" n1:layout_width="@dimen/APKTOOL_RENAMED_0x7f080cf9"',
+    'n1:id="@id/action_button" n1:src="@drawable/APKTOOL_RENAMED_0x7f090531" n1:scaleType="centerInside" n1:padding="@dimen/APKTOOL_RENAMED_0x7f080cf8" n1:layout_width="@dimen/APKTOOL_RENAMED_0x7f080cf9"',
 )
 
 # Tabs.stack() was forcing reverseLayout=true. Disable only the mutable
@@ -105,7 +114,7 @@ if check.index(toolbar) >= check.index(grid) or 'n0:layout_below="@id/tab_grid_d
     raise SystemExit("Expanded group grid is not positioned below its toolbar")
 
 card_check = card.read_text(encoding="utf-8")
-if 'n1:id="@id/action_button" n1:scaleType="centerInside"' not in card_check:
+if 'n1:id="@id/action_button" n1:src="@drawable/APKTOOL_RENAMED_0x7f090531" n1:scaleType="centerInside"' not in card_check:
     raise SystemExit("Close button artwork is not centered in its hit target")
 
 logic = Path("work/dec/smali_classes6/avj.smali").read_text(encoding="utf-8")
@@ -119,4 +128,4 @@ if "iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->v:Z
 if "iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->w:Z" in stack_method:
     raise SystemExit("Refusing to write final stack-from-end field LinearLayoutManager.w")
 
-print("Expanded group: original surface restored; theme-resolved shared panel; tab grid below header; two columns; normal top order; centered close glyph.")
+print("Expanded group: restored container; 70%-opacity theme-aware rounded panel; shared all-tabs close glyph; two-column grid below header; normal top order.")
