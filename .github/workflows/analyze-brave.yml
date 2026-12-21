@@ -78,6 +78,25 @@ jobs:
           # rewritten from the untouched original, retaining those declarations.
           sed -i -E 's/ n1:zygotePreloadNativeLib="[^"]*"//g; s/ n1:nativeService="[^"]*"//g' decoded/AndroidManifest.xml
 
+      - name: Decompile APK and collect UI lifecycle sources
+        run: |
+          set -euo pipefail
+          APK="$(cat apk-path.txt)"
+          jadx --deobf --show-bad-code -d jadx-out "$APK" 2>&1 | tee report/jadx.log
+          mkdir -p report/dex-sources
+          find jadx-out -type f -name '*.java' \
+            \( -iname '*TabGroup*' -o -iname '*LocationBar*' -o -iname '*Toolbar*' -o -iname '*BrowserControls*' -o -iname '*LayoutState*' \) \
+            -print > report/dex-class-index.txt
+          while IFS= read -r src; do
+            rel="${src#jadx-out/}"
+            mkdir -p "report/dex-sources/$(dirname "$rel")"
+            cp "$src" "report/dex-sources/$rel"
+          done < report/dex-class-index.txt
+          grep -RniE 'TabGroupUi|TabGroupListView|LocationBar|setTranslationY|translationY|onShow|onHide|show.*TabGroup|hide.*TabGroup' \
+            report/dex-sources > report/dex-lifecycle-hits.txt || true
+          test -s report/dex-class-index.txt
+          zip -qr brave-apk-dex-sources.zip report/dex-sources report/dex-class-index.txt report/dex-lifecycle-hits.txt report/jadx.log
+
       - name: Apply tab-group visual patch
         run: |
           set -euo pipefail
