@@ -108,18 +108,18 @@ c_method = smali_text.split(".method public final c(I)V", 1)
 if len(c_method) != 2:
     raise SystemExit("TabGridDialogView.c(I) was not found")
 c_body, c_tail = c_method[1].split(".end method", 1)
-c_margin_anchor = "    :goto_4\\n    iput v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGridDialogView;->f0:I"
+c_margin_anchor = "    :goto_4\n    iput v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGridDialogView;->f0:I"
 if c_body.count(c_margin_anchor) != 1:
     raise SystemExit("TabGridDialogView responsive margin insertion point changed")
 c_body = c_body.replace(
     c_margin_anchor,
-    "    :goto_4\\n"
-    "    const/high16 v0, 0x41000000\\n\\n"
-    "    invoke-static {v0}, Lbmod/Pill;->dp(F)I\\n\\n"
-    "    move-result v0\\n\\n"
-    "    add-int/2addr v1, v0\\n\\n"
-    "    add-int/2addr v2, v0\\n\\n"
-    "    add-int/2addr p1, v0\\n\\n"
+    "    :goto_4\n"
+    "    const/high16 v0, 0x41000000\n\n"
+    "    invoke-static {v0}, Lbmod/Pill;->dp(F)I\n\n"
+    "    move-result v0\n\n"
+    "    add-int/2addr v1, v0\n\n"
+    "    add-int/2addr v2, v0\n\n"
+    "    add-int/2addr p1, v0\n\n"
     "    iput v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGridDialogView;->f0:I",
     1,
 )
@@ -211,7 +211,7 @@ if finish_body.count("    return-void") != 1:
     raise SystemExit("TabGridDialogView.onFinishInflate return point changed")
 finish_body = finish_body.replace(
     "    return-void",
-    "    invoke-virtual {p0}, Lorg/chromium/chrome/browser/tasks/tab_management/TabGridDialogView;->bmodApplyPanelStyle()V\\n\\n    return-void",
+    "    invoke-virtual {p0}, Lorg/chromium/chrome/browser/tasks/tab_management/TabGridDialogView;->bmodApplyPanelStyle()V\n\n    return-void",
     1,
 )
 smali_text = finish_parts[0] + ".method public final onFinishInflate()V" + finish_body + ".end method" + finish_tail
@@ -230,7 +230,7 @@ for signature, call in (
         raise SystemExit(f"TabGridDialogView layout call changed: {signature}")
     body = body.replace(
         call,
-        call + "\\n\\n    invoke-virtual {p0}, Lorg/chromium/chrome/browser/tasks/tab_management/TabGridDialogView;->bmodApplyPanelStyle()V",
+        call + "\n\n    invoke-virtual {p0}, Lorg/chromium/chrome/browser/tasks/tab_management/TabGridDialogView;->bmodApplyPanelStyle()V",
         1,
     )
     smali_text = parts[0] + signature + body + ".end method" + tail
@@ -250,7 +250,7 @@ if tab_list_body.count(tab_list_anchor) != 1:
     raise SystemExit("TabListRecyclerView super constructor call changed")
 tab_list_body = tab_list_body.replace(
     tab_list_anchor,
-    tab_list_anchor + "\\n\\n    const/4 v0, 0x0\\n\\n    invoke-virtual {p0, v0}, Landroid/view/View;->setBackgroundColor(I)V",
+    tab_list_anchor + "\n\n    const/4 v0, 0x0\n\n    invoke-virtual {p0, v0}, Landroid/view/View;->setBackgroundColor(I)V",
     1,
 )
 tab_list_smali.write_text(
