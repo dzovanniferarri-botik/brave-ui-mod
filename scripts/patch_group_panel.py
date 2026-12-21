@@ -48,7 +48,7 @@ if 'name="bmod_group_bar_bg"' not in public_data:
     drawable_ids = [int(x, 16) for x in re.findall(r'<public type="drawable" name="[^"]+" id="(0x[0-9a-fA-F]+)"', public_data)]
     if not drawable_ids or max(drawable_ids) != 0x7f090a25:
         raise SystemExit("Drawable resource table changed; refusing to assign an unverified bmod_group_bar_bg ID")
-    public_data = public_data.replace("</resources>", "    " + public_entry + "\\n</resources>", 1)
+    public_data = public_data.replace("</resources>", "    " + public_entry + "\n</resources>", 1)
     public_xml.write_text(public_data, encoding="utf-8")
 
 
