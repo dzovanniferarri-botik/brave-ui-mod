@@ -53,7 +53,7 @@ jobs:
           manifest = path.read_text(encoding="utf-8")
           for attr in ("zygotePreloadNativeLib", "nativeService"):
               manifest, count = re.subn(
-                  rf'\\s+android:{attr}="[^"]*"',
+                  rf'\s+android:{attr}="[^"]*"',
                   "",
                   manifest,
               )
