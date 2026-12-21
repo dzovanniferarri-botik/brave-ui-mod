@@ -115,6 +115,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/patch_tab_groups.py decoded
+          python3 scripts/patch_group_address_bar.py decoded
 
       - name: Rebuild resources
         run: |
