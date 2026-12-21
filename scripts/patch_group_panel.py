@@ -61,6 +61,14 @@ replace_once(
     'n0:background="@drawable/bmod_group_bar_bg" n0:layout_width="match_parent" n0:layout_height="match_parent" n0:layout_margin="8.0dp" n0:contentDescription="@string/APKTOOL_RENAMED_0x7f1402b7"',
 )
 
+# The dialog root is also given the glass surface. The child surface alone
+# was not visible consistently during Chromium's dialog transition.
+replace_once(
+    dialog,
+    '<org.chromium.chrome.browser.tasks.tab_management.TabGridDialogView n0:id="@id/dialog_parent_view" n0:visibility="gone"',
+    '<org.chromium.chrome.browser.tasks.tab_management.TabGridDialogView n0:id="@id/dialog_parent_view" n0:visibility="gone" n0:background="@drawable/bmod_group_bar_bg"',
+)
+
 # Keep the toolbar itself transparent so the header and grid share the parent.
 for name in ("APKTOOL_RENAMED_0x7f0e049c.xml", "APKTOOL_RENAMED_0x7f0e049d.xml"):
     path = LAYOUT / name
@@ -71,6 +79,12 @@ for name in ("APKTOOL_RENAMED_0x7f0e049c.xml", "APKTOOL_RENAMED_0x7f0e049d.xml")
         replace_once(path, target, transparent)
     elif transparent not in data:
         raise SystemExit(f"{path}: toolbar background is neither original nor transparent")
+
+# Portrait uses the two-row toolbar (049d). Remove its extra top spacer
+# and reduce the toolbar height so the group title sits higher on screen.
+portrait_toolbar = LAYOUT / "APKTOOL_RENAMED_0x7f0e049d.xml"
+replace_once(portrait_toolbar, 'n0:layout_height="120.0dp"', 'n0:layout_height="104.0dp"')
+replace_once(portrait_toolbar, 'n0:layout_marginTop="10.0dp"', 'n0:layout_marginTop="0.0dp"')
 
 # The close X is an image inside a 48dp hit target. Center the artwork inside
 # the padded area so its glyph stays centered in the circular background.
