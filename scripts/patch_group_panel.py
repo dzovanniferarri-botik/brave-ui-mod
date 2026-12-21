@@ -16,6 +16,33 @@ def replace_once(path: Path, old: str, new: str) -> None:
     path.write_text(data.replace(old, new, 1), encoding="utf-8")
 
 
+
+def ensure_public_method(path: Path, signature: str) -> None:
+    data = path.read_text(encoding="utf-8")
+    package_private = ".method static " + signature
+    public = ".method public static " + signature
+    if data.count(package_private) == 1 and data.count(public) == 0:
+        data = data.replace(package_private, public, 1)
+        path.write_text(data, encoding="utf-8")
+    elif data.count(package_private) == 0 and data.count(public) == 1:
+        return
+    else:
+        raise SystemExit(f"{path}: method access target missing or ambiguous: {signature}")
+
+
+def ensure_public_field(path: Path, declaration: str) -> None:
+    data = path.read_text(encoding="utf-8")
+    package_private = ".field static final " + declaration
+    public = ".field public static final " + declaration
+    if data.count(package_private) == 1 and data.count(public) == 0:
+        data = data.replace(package_private, public, 1)
+        path.write_text(data, encoding="utf-8")
+    elif data.count(package_private) == 0 and data.count(public) == 1:
+        return
+    else:
+        raise SystemExit(f"{path}: field access target missing or ambiguous: {declaration}")
+
+
 # Theme-aware translucent panel surfaces. Alpha B3 = 70% opacity.
 # Light theme uses a charcoal-grey glass surface; dark theme uses a lighter
 # graphite surface so the panel remains distinguishable from the page.
@@ -310,11 +337,7 @@ if "n0:scaleType=" not in favicon_image:
 
 # Reuse the exact theme-sensitive glass drawable logic from the omnibox.
 pill_smali = Path("work/dec/smali_classes6/bmod/Pill.smali")
-replace_once(
-    pill_smali,
-    ".method static glass(Landroid/view/View;ZF)V",
-    ".method public static glass(Landroid/view/View;ZF)V",
-)
+ensure_public_method(pill_smali, "glass(Landroid/view/View;ZF)V")
 
 # The group strip uses the same rounded, theme-aware surface as the omnibox.
 toolbar_layout = LAYOUT / "APKTOOL_RENAMED_0x7f0e00f0.xml"
@@ -354,26 +377,10 @@ if "n0:scaleType=" not in favicon_image:
     favicon_layout.write_text(favicon_xml, encoding="utf-8")
 
 pill_smali = Path("work/dec/smali_classes6/bmod/Pill.smali")
-replace_once(
-    pill_smali,
-    ".method static glass(Landroid/view/View;ZF)V",
-    ".method public static glass(Landroid/view/View;ZF)V",
-)
-replace_once(
-    pill_smali,
-    ".method static hideDist()F",
-    ".method public static hideDist()F",
-)
-replace_once(
-    pill_smali,
-    ".method static dp(F)I",
-    ".method public static dp(F)I",
-)
-replace_once(
-    pill_smali,
-    ".field static final EASE:Landroid/animation/TimeInterpolator;",
-    ".field public static final EASE:Landroid/animation/TimeInterpolator;",
-)
+ensure_public_method(pill_smali, "glass(Landroid/view/View;ZF)V")
+ensure_public_method(pill_smali, "hideDist()F")
+ensure_public_method(pill_smali, "dp(F)I")
+ensure_public_field(pill_smali, "EASE:Landroid/animation/TimeInterpolator;")
 
 group_toolbar_smali = Path(
     "work/dec/smali_classes5/org/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView.smali"
