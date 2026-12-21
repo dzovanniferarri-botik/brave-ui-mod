@@ -780,7 +780,7 @@ pill_text = pill_smali.read_text(encoding="utf-8")
 if ".field public static sGroupToolbar:Ljava/lang/ref/WeakReference;" not in pill_text:
     pill_text = pill_text.replace(
         ".field static sRow:Landroid/widget/LinearLayout;",
-        ".field static sRow:Landroid/widget/LinearLayout;\\n\\n.field public static sGroupToolbar:Ljava/lang/ref/WeakReference;",
+        ".field static sRow:Landroid/widget/LinearLayout;\n\n.field public static sGroupToolbar:Ljava/lang/ref/WeakReference;",
         1,
     )
 group_helper = """
