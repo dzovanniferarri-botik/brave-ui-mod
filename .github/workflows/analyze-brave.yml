@@ -112,6 +112,17 @@ jobs:
           test -s report/dex-class-index.txt
           zip -qr brave-apk-dex-sources.zip report/dex-sources report/dex-class-index.txt report/dex-lifecycle-hits.txt report/jadx.log report/jadx-exit-code.txt
 
+      - name: Diagnose tab-group smali lifecycle target
+        run: |
+          set -euo pipefail
+          mkdir -p report/smali-diagnostic
+          while IFS= read -r f; do
+            cp "$f" report/smali-diagnostic/
+            echo "===== $f =====" >> report/smali-diagnostic/method-index.txt
+            grep -nE '^\.class|^\.field|^\.method|Ljava/util/List;|TabGroupUiToolbarView|->' "$f" >> report/smali-diagnostic/method-index.txt || true
+          done < <(find decoded/smali* -type f -name 'yt2.smali')
+          cat report/smali-diagnostic/method-index.txt || true
+
       - name: Apply tab-group visual patch
         run: |
           set -euo pipefail
