@@ -67,8 +67,8 @@ replace_once(
     'n1:id="@id/action_button" n1:scaleType="centerInside" n1:padding="@dimen/APKTOOL_RENAMED_0x7f080cf8" n1:layout_width="@dimen/APKTOOL_RENAMED_0x7f080cf9"',
 )
 
-# Tabs.stack() was forcing reverseLayout=true; additionally clear
-# stackFromEnd. GridLayoutManager inherits both flags from LinearLayoutManager.
+# Tabs.stack() was forcing reverseLayout=true. Disable only the mutable
+# reverse-layout field; LinearLayoutManager.w is final and must never be written.
 stack = TABS.read_text(encoding="utf-8")
 old_flags = (
     '    iget-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->v:Z\n\n'
@@ -80,7 +80,6 @@ old_flags = (
 new_flags = (
     '    const/4 v1, 0x0\n\n'
     '    iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->v:Z\n\n'
-    '    iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->w:Z\n\n'
     '    :cond_0'
 )
 if old_flags in stack:
@@ -91,7 +90,7 @@ else:
     raise SystemExit("Could not locate LinearLayoutManager reverse/stack-from-end flags in Tabs.stack")
 
 # Structural guards: header precedes the grid; RecyclerView is below it;
-# phone layout has two columns; both bottom anchoring flags are disabled.
+# phone layout has two columns; reverse-layout is disabled without touching final fields.
 check = dialog.read_text(encoding="utf-8")
 if 'n0:background="@drawable/bmod_group_bar_bg"' not in check:
     raise SystemExit("Expanded tab-grid dialog does not have the shared panel background")
