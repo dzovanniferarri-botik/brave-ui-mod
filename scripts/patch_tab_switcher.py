@@ -29,7 +29,10 @@ def update_tag(path, tag_start, attrs):
         if pattern.search(tag):
             tag = pattern.sub(lambda m: m.group(1) + value + m.group(2), tag, count=1)
         else:
-            tag = tag[:-1] + f' {key}="{value}">'
+            if tag.endswith("/>"):
+                tag = tag[:-2] + f' {key}="{value}" />'
+            else:
+                tag = tag[:-1] + f' {key}="{value}">'
     path.write_text(data[:start] + tag + data[end + 1:], encoding="utf-8")
 
 # A translucent floating capsule, inset from the screen edges and lifted above
