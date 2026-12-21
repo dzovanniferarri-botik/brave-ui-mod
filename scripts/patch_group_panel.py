@@ -456,7 +456,7 @@ pill_runtime = pill_runtime.replace(
     "    aget v17, v15, v14\n"
 )
 if pill_body.count(pill_anchor)!=1:
-    raise Error("Pill.onLayout bottom margin insertion point changed")
+    raise SystemExit("Pill.onLayout bottom margin insertion point changed")
 pill_body=pill_body.replace(pill_anchor,pill_anchor+"\n\n"+pill_runtime,1)
 pill_on_layout=pill_method[0]+".method static onLayout()V"+pill_body+".end method"+pill_tail
 pill_smali.write_text(pill_on_layout,encoding="utf-8")
