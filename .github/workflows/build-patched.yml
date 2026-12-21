@@ -1,0 +1,70 @@
+name: Build patched Brave
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Release tag with the original APK
+        required: true
+        default: brave-1.97.56
+      asset_name:
+        description: Exact APK file name in that release
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.release_tag }}
+      ASSET: ${{ inputs.asset_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Download original APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p work out
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$ASSET" --dir work
+          mv "work/$ASSET" work/original.apk
+
+      - name: Install apktool 3.0.3
+        run: curl -fsSL -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar
+
+      - name: Decode
+        run: java -jar apktool.jar d -f -o work/dec work/original.apk
+
+      - name: Apply patch
+        run: |
+          unzip -q brave-ui-patch-v1.zip -d work/patch
+          P=work/patch/brave-ui-patch-v1
+          grep -q "const/16 v1, 0xc8" work/dec/smali_classes5/org/chromium/chrome/browser/tasks/tab_management/TabListRecyclerView.smali
+          test -f work/dec/res/layout/APKTOOL_RENAMED_0x7f0e00f0.xml
+          cp -r "$P/res/." work/dec/res/
+          cp -r "$P/smali_classes5/." work/dec/smali_classes5/
+
+      - name: Build
+        shell: bash
+        run: java -jar apktool.jar b -o work/unsigned.apk work/dec 2>&1 | tee out/build.log
+
+      - name: Align and sign
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/zipalign" -f -p 4 work/unsigned.apk work/aligned.apk
+          keytool -genkeypair -keystore work/k.jks -storepass bmodpass -keypass bmodpass -alias bmod -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=bmod"
+          "$BT/apksigner" sign --ks work/k.jks --ks-pass pass:bmodpass --out out/brave-patched.apk work/aligned.apk
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: brave-patched
+          path: out/
+          retention-days: 7
