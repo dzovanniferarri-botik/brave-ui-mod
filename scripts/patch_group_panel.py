@@ -217,11 +217,7 @@ finish_body, finish_tail = on_finish[1].split(".end method", 1)
 if finish_body.count("    .locals 1") != 1:
     raise SystemExit("TabGroupUiToolbarView.onFinishInflate local register count changed")
 finish_body = finish_body.replace("    .locals 1", "    .locals 4", 1)
-finish_anchor = (
-    "    iput-object v0, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->A:Landroid/widget/FrameLayout;\n\n"
-    "    .line 81\n"
-    "    return-void"
-)
+finish_anchor = "    return-void"
 finish_runtime = """    # Match the omnibox's rounded translucent surface and theme colors.
     invoke-virtual {p0}, Landroid/view/View;->getResources()Landroid/content/res/Resources;
 
@@ -266,8 +262,8 @@ finish_runtime = """    # Match the omnibox's rounded translucent surface and th
 
 """
 if finish_body.count(finish_anchor) != 1:
-    raise SystemExit("TabGroupUiToolbarView onFinishInflate insertion point changed")
-finish_body=finish_body.replace(finish_anchor,finish_anchor.replace("    .line 81\n    return-void",finish_runtime+"    .line 81\n    return-void"),1)
+    raise SystemExit("TabGroupUiToolbarView onFinishInflate return point changed")
+finish_body=finish_body.replace(finish_anchor, finish_runtime + finish_anchor, 1)
 group_text=on_finish[0]+".method public final onFinishInflate()V"+finish_body+".end method"+finish_tail
 
 # Apply real layout margins to the group strip, not a visual-only translation.
