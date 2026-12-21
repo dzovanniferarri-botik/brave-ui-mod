@@ -39,6 +39,17 @@ night_dir = Path("work/dec/res/drawable-night")
 night_dir.mkdir(parents=True, exist_ok=True)
 (night_dir / "bmod_group_bar_bg.xml").write_text(night_drawable_xml, encoding="utf-8")
 
+# A transparent oval background supplies an oval outline for clipping the
+# square favicon ImageView without changing the icon's aspect ratio.
+favicon_clip_xml = """<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="#00000000" />
+</shape>
+"""
+Path("work/dec/res/drawable/bmod_favicon_circle_clip.xml").write_text(
+    favicon_clip_xml, encoding="utf-8"
+)
+
 # Reserve a stable resource ID for runtime re-application by TabGridDialogView.
 public_xml = Path("work/dec/res/values/public.xml")
 public_data = public_xml.read_text(encoding="utf-8")
@@ -152,6 +163,317 @@ for name in ("APKTOOL_RENAMED_0x7f0e049c.xml", "APKTOOL_RENAMED_0x7f0e049d.xml")
 portrait_toolbar = LAYOUT / "APKTOOL_RENAMED_0x7f0e049d.xml"
 replace_once(portrait_toolbar, 'n0:layout_height="120.0dp"', 'n0:layout_height="104.0dp"')
 replace_once(portrait_toolbar, 'n0:layout_marginTop="10.0dp"', 'n0:layout_marginTop="0.0dp"')
+
+
+# The group strip uses the same glass treatment as the floating omnibox:
+# 22dp radius, theme-aware fill/stroke, and 4dp elevation via Pill.glass().
+toolbar_layout = LAYOUT / "APKTOOL_RENAMED_0x7f0e00f0.xml"
+replace_once(
+    toolbar_layout,
+    'n0:background="@drawable/bmod_group_bar_bg" n0:clipToOutline="true"',
+    'n0:background="@android:color/transparent"',
+)
+
+# The 4-quarter favicon cluster uses square image bounds. Clip each favicon
+# to an oval and use CENTER_INSIDE so the artwork is never stretched.
+favicon_layout = LAYOUT / "APKTOOL_RENAMED_0x7f0e04a2.xml"
+import re
+favicon_xml = favicon_layout.read_text(encoding="utf-8")
+favicon_image_pattern = re.compile(r'<ImageView(?=[^>]*n0:id="@id/favicon_image")[^>]*/>')
+favicon_matches = favicon_image_pattern.findall(favicon_xml)
+if len(favicon_matches) != 1:
+    raise SystemExit(
+        f"{favicon_layout}: expected one favicon_image ImageView, found {len(favicon_matches)}"
+    )
+favicon_image = favicon_matches[0]
+if "n0:scaleType=" not in favicon_image:
+    favicon_image_new = favicon_image[:-2] + (
+        ' n0:scaleType="centerInside"'
+        ' n0:background="@drawable/bmod_favicon_circle_clip"'
+        ' n0:clipToOutline="true" />'
+    )
+    favicon_xml = favicon_xml.replace(favicon_image, favicon_image_new, 1)
+    favicon_layout.write_text(favicon_xml, encoding="utf-8")
+
+# Reuse the exact theme-sensitive glass drawable logic from the omnibox.
+pill_smali = Path("work/dec/smali_classes6/bmod/Pill.smali")
+replace_once(
+    pill_smali,
+    ".method static glass(Landroid/view/View;ZF)V",
+    ".method public static glass(Landroid/view/View;ZF)V",
+)
+
+# The TabGroupUiToolbarView is the floating group strip. Style its own root
+# with the omnibox glass treatment and float it above BottomContainer only
+# when both views share the same parent (the actual sibling/overlay case).
+group_toolbar_smali = Path(
+    "work/dec/smali_classes5/org/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView.smali"
+)
+group_text = group_toolbar_smali.read_text(encoding="utf-8")
+on_finish = group_text.split(".method public final onFinishInflate()V", 1)
+if len(on_finish) != 2:
+    raise SystemExit("TabGroupUiToolbarView.onFinishInflate was not found")
+finish_body, finish_tail = on_finish[1].split(".end method", 1)
+if finish_body.count("    .locals 1") != 1:
+    raise SystemExit("TabGroupUiToolbarView.onFinishInflate local register count changed")
+finish_body = finish_body.replace("    .locals 1", "    .locals 4", 1)
+finish_anchor = (
+    "    iput-object v0, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->A:Landroid/widget/FrameLayout;\n\n"
+    "    .line 81\n"
+    "    return-void"
+)
+finish_runtime = """    # Match the omnibox's rounded translucent surface and theme colors.
+    invoke-virtual {p0}, Landroid/view/View;->getResources()Landroid/content/res/Resources;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
+
+    move-result-object v0
+
+    iget v0, v0, Landroid/content/res/Configuration;->uiMode:I
+
+    and-int/lit8 v0, v0, 0x30
+
+    const/16 v1, 0x20
+
+    const/4 v2, 0x0
+
+    if-ne v0, v1, :group_toolbar_light
+
+    const/4 v2, 0x1
+
+    :group_toolbar_light
+    invoke-virtual {p0}, Landroid/view/View;->getResources()Landroid/content/res/Resources;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Landroid/content/res/Resources;->getDisplayMetrics()Landroid/util/DisplayMetrics;
+
+    move-result-object v0
+
+    iget v0, v0, Landroid/util/DisplayMetrics;->density:F
+
+    const/high16 v3, 0x41b00000
+
+    mul-float/2addr v3, v0
+
+    invoke-static {p0, v2, v3}, Lbmod/Pill;->glass(Landroid/view/View;ZF)V
+
+    const/4 v0, 0x1
+
+    invoke-virtual {p0, v0}, Landroid/view/View;->setClipToOutline(Z)V
+
+"""
+if finish_body.count(finish_anchor) != 1:
+    raise SystemExit("TabGroupUiToolbarView onFinishInflate insertion point changed")
+finish_body=finish_body.replace(finish_anchor,finish_anchor.replace("    .line 81\n    return-void",finish_runtime+"    .line 81\n    return-void"),1)
+group_text=on_finish[0]+".method public final onFinishInflate()V"+finish_body+".end method"+finish_tail
+
+# Apply real layout margins to the group strip, not a visual-only translation.
+on_layout=group_text.split(".method public final onLayout(ZIIII)V",1)
+if len(on_layout)!=2:
+    raise SystemExit("TabGroupUiToolbarView.onLayout was not found")
+layout_body,layout_tail=on_layout[1].split(".end method",1)
+if layout_body.count("    .locals 0")!=1:
+    raise SystemExit("TabGroupUiToolbarView.onLayout local register count changed")
+layout_body=layout_body.replace("    .locals 0","    .locals 7",1)
+layout_anchor="    invoke-super/range {p0 .. p5}, Landroid/widget/FrameLayout;->onLayout(ZIIII)V"
+layout_runtime="""    # Float the group strip above the lower controls when both are siblings.
+    invoke-virtual {p0}, Landroid/view/View;->getRootView()Landroid/view/View;
+
+    move-result-object v0
+
+    const v1, 0x7f01024b
+
+    invoke-virtual {v0, v1}, Landroid/view/View;->findViewById(I)Landroid/view/View;
+
+    move-result-object v0
+
+    if-eqz v0, :group_toolbar_position_done
+
+    invoke-virtual {v0}, Landroid/view/View;->getParent()Landroid/view/ViewParent;
+
+    move-result-object v1
+
+    invoke-virtual {p0}, Landroid/view/View;->getParent()Landroid/view/ViewParent;
+
+    move-result-object v2
+
+    if-ne v1, v2, :group_toolbar_position_done
+
+    invoke-virtual {v0}, Landroid/view/View;->getHeight()I
+
+    move-result v1
+
+    if-lez v1, :group_toolbar_position_done
+
+    invoke-virtual {p0}, Landroid/view/View;->getLayoutParams()Landroid/view/ViewGroup$LayoutParams;
+
+    move-result-object v2
+
+    instance-of v3, v2, Landroid/view/ViewGroup$MarginLayoutParams;
+
+    if-eqz v3, :group_toolbar_position_done
+
+    check-cast v2, Landroid/view/ViewGroup$MarginLayoutParams;
+
+    invoke-virtual {p0}, Landroid/view/View;->getResources()Landroid/content/res/Resources;
+
+    move-result-object v3
+
+    invoke-virtual {v3}, Landroid/content/res/Resources;->getDisplayMetrics()Landroid/util/DisplayMetrics;
+
+    move-result-object v3
+
+    iget v3, v3, Landroid/util/DisplayMetrics;->density:F
+
+    const/high16 v4, 0x41000000
+
+    mul-float/2addr v4, v3
+
+    float-to-int v4, v4
+
+    add-int/2addr v1, v4
+
+    const/high16 v5, 0x41400000
+
+    mul-float/2addr v5, v3
+
+    float-to-int v5, v5
+
+    iget v6, v2, Landroid/view/ViewGroup$MarginLayoutParams;->bottomMargin:I
+
+    if-ne v6, v1, :group_toolbar_apply_position
+
+    iget v6, v2, Landroid/view/ViewGroup$MarginLayoutParams;->leftMargin:I
+
+    if-ne v6, v5, :group_toolbar_apply_position
+
+    iget v6, v2, Landroid/view/ViewGroup$MarginLayoutParams;->rightMargin:I
+
+    if-ne v6, v5, :group_toolbar_apply_position
+
+    goto :group_toolbar_position_done
+
+    :group_toolbar_apply_position
+    iput v1, v2, Landroid/view/ViewGroup$MarginLayoutParams;->bottomMargin:I
+
+    iput v5, v2, Landroid/view/ViewGroup$MarginLayoutParams;->leftMargin:I
+
+    iput v5, v2, Landroid/view/ViewGroup$MarginLayoutParams;->rightMargin:I
+
+    invoke-virtual {p0, v2}, Landroid/view/View;->setLayoutParams(Landroid/view/ViewGroup$LayoutParams;)V
+
+    :group_toolbar_position_done
+"""
+if layout_body.count(layout_anchor)!=1:
+    raise SystemExit("TabGroupUiToolbarView.onLayout insertion point changed")
+layout_body=layout_body.replace(layout_anchor,layout_anchor+"\n\n"+layout_runtime,1)
+group_text=on_layout[0]+".method public final onLayout(ZIIII)V"+layout_body+".end method"+layout_tail
+group_toolbar_smali.write_text(group_text,encoding="utf-8")
+
+# Put the floating omnibox above the group strip, while retaining its normal
+# 34dp inset when the group strip is absent or not laid out.
+pill_on_layout = pill_smali.read_text(encoding="utf-8")
+pill_method = pill_on_layout.split(".method static onLayout()V",1)
+if len(pill_method)!=2:
+    raise SystemExit("Pill.onLayout was not found")
+pill_body,pill_tail=pill_method[1].split(".end method",1)
+if pill_body.count("    .locals 12")!=1:
+    raise SystemExit("Pill.onLayout register count changed")
+pill_body=pill_body.replace("    .locals 12","    .locals 18",1)
+pill_anchor="    add-int/2addr v7, v5"
+pill_runtime="""    # If the group strip is visible, place the omnibox 8dp above its top.
+    sget-object v12, Lbmod/Pill;->sBar:Landroid/widget/FrameLayout;
+
+    invoke-virtual {v12}, Landroid/view/View;->getRootView()Landroid/view/View;
+
+    move-result-object v12
+
+    const v13, 0x7f010fcc
+
+    invoke-virtual {v12, v13}, Landroid/view/View;->findViewById(I)Landroid/view/View;
+
+    move-result-object v13
+
+    if-eqz v13, :group_toolbar_not_visible
+
+    invoke-virtual {v13}, Landroid/view/View;->getVisibility()I
+
+    move-result v14
+
+    if-nez v14, :group_toolbar_not_visible
+
+    invoke-virtual {v13}, Landroid/view/View;->getHeight()I
+
+    move-result v14
+
+    if-lez v14, :group_toolbar_not_visible
+
+    const/4 v15, 0x2
+
+    new-array v15, v15, [I
+
+    invoke-virtual {v13, v15}, Landroid/view/View;->getLocationInWindow([I)V
+
+    const/16 v16, 0x1
+
+    aget v16, v15, v16
+
+    sget-object v13, Lbmod/Pill;->sBar:Landroid/widget/FrameLayout;
+
+    invoke-virtual {v13, v15}, Landroid/view/View;->getLocationInWindow([I)V
+
+    aget v17, v15, v16
+
+    invoke-virtual {v13}, Landroid/view/View;->getHeight()I
+
+    move-result v14
+
+    add-int/2addr v17, v14
+
+    sub-int v17, v17, v16
+
+    const/high16 v14, 0x41000000
+
+    invoke-static {v14}, Lbmod/Pill;->dp(F)I
+
+    move-result v14
+
+    add-int/2addr v17, v14
+
+    move v7, v17
+
+    :group_toolbar_not_visible
+"""
+# aget array index uses v16=1, but v16 is also toolbarTop output -> clobbered! fix below with separate index local.
+pill_runtime = pill_runtime.replace(
+    "    aget v16, v15, v16\n",
+    "    const/16 v14, 0x1\n\n    aget v16, v15, v14\n"
+).replace(
+    "    aget v17, v15, v16\n",
+    "    aget v17, v15, v14\n"
+)
+if pill_body.count(pill_anchor)!=1:
+    raise Error("Pill.onLayout bottom margin insertion point changed")
+pill_body=pill_body.replace(pill_anchor,pill_anchor+"\n\n"+pill_runtime,1)
+pill_on_layout=pill_method[0]+".method static onLayout()V"+pill_body+".end method"+pill_tail
+pill_smali.write_text(pill_on_layout,encoding="utf-8")
+
+# Runtime/source guards for the floating stack and round site icons.
+group_check = group_toolbar_smali.read_text(encoding="utf-8")
+if "Lbmod/Pill;->glass(Landroid/view/View;ZF)V" not in group_check:
+    raise SystemExit("Omnibox glass styling is not applied to TabGroupUiToolbarView")
+if "0x7f01024b" not in group_check or "bottomMargin:I" not in group_check:
+    raise SystemExit("Group strip is not positioned above BottomContainer")
+pill_check = pill_smali.read_text(encoding="utf-8")
+pill_layout_check = pill_check.split(".method static onLayout()V",1)[1].split(".end method",1)[0]
+if "0x7f010fcc" not in pill_layout_check or "getLocationInWindow([I)V" not in pill_layout_check:
+    raise SystemExit("Omnibox is not stacked above the live group strip")
+favicon_check = favicon_layout.read_text(encoding="utf-8")
+if 'n0:scaleType="centerInside"' not in favicon_check or 'n0:clipToOutline="true"' not in favicon_check:
+    raise SystemExit("Circular, non-distorting favicon rendering is missing")
 
 # The close X is an image inside a 48dp hit target. Center the artwork inside
 # the padded area so its glyph stays centered in the circular background.
