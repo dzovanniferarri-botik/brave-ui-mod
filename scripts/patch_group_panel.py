@@ -18,8 +18,8 @@ def replace_once(path: Path, old: str, new: str) -> None:
 dialog = ROOT / "APKTOOL_RENAMED_0x7f0e049b.xml"
 replace_once(
     dialog,
-    'n0:background="@drawable/APKTOOL_RENAMED_0x7f090986" n0:layout_width="match_parent" n0:layout_height="match_parent"',
-    'n0:background="@drawable/bmod_group_bar_bg" n0:layout_width="match_parent" n0:layout_height="match_parent" n0:layout_margin="8.0dp"',
+    'n0:background="@drawable/bmod_group_bar_bg" n0:layout_width="match_parent" n0:layout_height="match_parent" n0:contentDescription="@string/APKTOOL_RENAMED_0x7f1402b7"',
+    'n0:background="@drawable/APKTOOL_RENAMED_0x7f090986" n0:layout_width="match_parent" n0:layout_height="match_parent" n0:contentDescription="@string/APKTOOL_RENAMED_0x7f1402b7"',
 )
 
 # Toolbar must not draw a second, separate background over the shared panel.
@@ -55,4 +55,4 @@ logic = grid_logic.read_text(encoding="utf-8")
 method = logic.split(".method public final M(Landroidx/recyclerview/widget/GridLayoutManager;I)Z", 1)
 if len(method) != 2 or "const/4 v3, 0x2" not in method[1].split(".end method", 1)[0]:
     raise SystemExit("Could not verify the two-column phone grid configuration")
-print("Group panel patched: one shared address-bar-colored background; transparent toolbar; grid below header; two-column phone grid verified.")
+print("Group dialog patched: restored visible parent surface behind both group title and tab grid; toolbar transparent; grid below header; two-column phone grid verified.")
