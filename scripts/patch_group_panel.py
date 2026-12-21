@@ -92,6 +92,14 @@ smali_runtime = """    # Force the rounded glass background onto the live dialog
 
     invoke-virtual {v0, v1}, Landroid/view/View;->setBackgroundResource(I)V
 
+    # Clip child content to the rounded panel and put the panel above the
+    # dialog-frame overlay so the stock opaque frame cannot cover the glass.
+    const/4 v1, 0x1
+
+    invoke-virtual {v0, v1}, Landroid/view/View;->setClipToOutline(Z)V
+
+    invoke-virtual {p0, v0}, Landroid/view/ViewGroup;->bringChildToFront(Landroid/view/View;)V
+
     const/high16 v1, 0x41c00000
 
     invoke-virtual {v0, v1}, Landroid/view/View;->setElevation(F)V
@@ -158,7 +166,7 @@ check = dialog.read_text(encoding="utf-8")
 if 'n0:background="@drawable/bmod_group_bar_bg"' not in check or 'n0:translationY="-32.0dp"' not in check:
     raise SystemExit("Expanded tab-grid dialog panel background/top offset is missing")
 
-dialog_smali_check = Path("work/dec/smali_classes6/org/chromium/chrome/browser/tasks/tab_management/TabGridDialogView.smali").read_text(encoding="utf-8")
+dialog_smali_check = dialog_smali.read_text(encoding="utf-8")
 if 'const v1, 0x7f090a26' not in dialog_smali_check or 'setBackgroundResource(I)V' not in dialog_smali_check:
     raise SystemExit("Runtime dialog background re-application is missing")
 toolbar = 'n0:id="@id/tab_grid_dialog_toolbar_container"'
