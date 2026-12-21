@@ -279,11 +279,13 @@ replace_once(portrait_toolbar, 'n0:layout_marginTop="10.0dp"', 'n0:layout_margin
 # The group strip uses the same glass treatment as the floating omnibox:
 # 22dp radius, theme-aware fill/stroke, and 4dp elevation via Pill.glass().
 toolbar_layout = LAYOUT / "APKTOOL_RENAMED_0x7f0e00f0.xml"
-replace_once(
-    toolbar_layout,
-    'n0:background="@drawable/bmod_group_bar_bg" n0:clipToOutline="true"',
-    'n0:background="@android:color/transparent"',
-)
+toolbar_data = toolbar_layout.read_text(encoding="utf-8")
+toolbar_target = 'n0:background="@drawable/bmod_group_bar_bg" n0:clipToOutline="true"'
+toolbar_transparent = 'n0:background="@android:color/transparent"'
+if toolbar_target in toolbar_data:
+    replace_once(toolbar_layout, toolbar_target, toolbar_transparent)
+elif toolbar_transparent not in toolbar_data:
+    raise SystemExit(f"{toolbar_layout}: group strip background is neither original nor transparent")
 
 # The 4-quarter favicon cluster uses square image bounds. Clip each favicon
 # to an oval and use CENTER_INSIDE so the artwork is never stretched.
@@ -316,11 +318,13 @@ replace_once(
 
 # The group strip uses the same rounded, theme-aware surface as the omnibox.
 toolbar_layout = LAYOUT / "APKTOOL_RENAMED_0x7f0e00f0.xml"
-replace_once(
-    toolbar_layout,
-    'n0:background="@drawable/bmod_group_bar_bg" n0:clipToOutline="true"',
-    'n0:background="@android:color/transparent"',
-)
+toolbar_data = toolbar_layout.read_text(encoding="utf-8")
+toolbar_target = 'n0:background="@drawable/bmod_group_bar_bg" n0:clipToOutline="true"'
+toolbar_transparent = 'n0:background="@android:color/transparent"'
+if toolbar_target in toolbar_data:
+    replace_once(toolbar_layout, toolbar_target, toolbar_transparent)
+elif toolbar_transparent not in toolbar_data:
+    raise SystemExit(f"{toolbar_layout}: group strip background is neither original nor transparent")
 alternate_toolbar = LAYOUT / "APKTOOL_RENAMED_0x7f0e01d9.xml"
 alternate_data = alternate_toolbar.read_text(encoding="utf-8")
 alternate_data = alternate_data.replace(
@@ -359,6 +363,11 @@ replace_once(
     pill_smali,
     ".method static hideDist()F",
     ".method public static hideDist()F",
+)
+replace_once(
+    pill_smali,
+    ".method static dp(F)I",
+    ".method public static dp(F)I",
 )
 replace_once(
     pill_smali,
