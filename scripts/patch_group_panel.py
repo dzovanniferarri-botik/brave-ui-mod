@@ -39,6 +39,18 @@ night_dir = Path("work/dec/res/drawable-night")
 night_dir.mkdir(parents=True, exist_ok=True)
 (night_dir / "bmod_group_bar_bg.xml").write_text(night_drawable_xml, encoding="utf-8")
 
+# Reserve a stable resource ID for runtime re-application by TabGridDialogView.
+public_xml = Path("work/dec/res/values/public.xml")
+public_data = public_xml.read_text(encoding="utf-8")
+public_entry = '<public type="drawable" name="bmod_group_bar_bg" id="0x7f090a26" />'
+if 'name="bmod_group_bar_bg"' not in public_data:
+    import re
+    drawable_ids = [int(x, 16) for x in re.findall(r'<public type="drawable" name="[^"]+" id="(0x[0-9a-fA-F]+)"', public_data)]
+    if not drawable_ids or max(drawable_ids) != 0x7f090a25:
+        raise SystemExit("Drawable resource table changed; refusing to assign an unverified bmod_group_bar_bg ID")
+    public_data = public_data.replace("</resources>", "    " + public_entry + "\\n</resources>", 1)
+    public_xml.write_text(public_data, encoding="utf-8")
+
 
 # The actual expanded-group overlay is tab_group_ui_dialog_container in the
 # activity root (02da/02db). Keep its original themed background. It was
@@ -66,8 +78,31 @@ replace_once(
 replace_once(
     dialog,
     '<org.chromium.chrome.browser.tasks.tab_management.TabGridDialogView n0:id="@id/dialog_parent_view" n0:visibility="gone"',
-    '<org.chromium.chrome.browser.tasks.tab_management.TabGridDialogView n0:id="@id/dialog_parent_view" n0:visibility="gone" n0:background="@drawable/bmod_group_bar_bg"',
+    '<org.chromium.chrome.browser.tasks.tab_management.TabGridDialogView n0:id="@id/dialog_parent_view" n0:visibility="gone" n0:background="@drawable/bmod_group_bar_bg" n0:elevation="24.0dp" n0:translationY="-32.0dp"',
 )
+
+# Re-apply the dialog surface at runtime after Chromium initializes its views.
+dialog_smali = Path("work/dec/smali_classes6/org/chromium/chrome/browser/tasks/tab_management/TabGridDialogView.smali")
+smali_text = dialog_smali.read_text(encoding="utf-8")
+smali_anchor = "    const v0, 0x7f010fb1"
+if smali_text.count(smali_anchor) != 1:
+    raise SystemExit("TabGridDialogView.onFinishInflate insertion point changed")
+smali_runtime = """    # Force the rounded glass background onto the live dialog container.
+    const v1, 0x7f090a26
+
+    invoke-virtual {v0, v1}, Landroid/view/View;->setBackgroundResource(I)V
+
+    const/high16 v1, 0x41c00000
+
+    invoke-virtual {v0, v1}, Landroid/view/View;->setElevation(F)V
+
+    const/high16 v1, 0x41c00000
+
+    invoke-virtual {p0, v1}, Landroid/view/View;->setElevation(F)V
+
+"""
+smali_text = smali_text.replace(smali_anchor, smali_runtime + smali_anchor, 1)
+dialog_smali.write_text(smali_text, encoding="utf-8")
 
 # Keep the toolbar itself transparent so the header and grid share the parent.
 for name in ("APKTOOL_RENAMED_0x7f0e049c.xml", "APKTOOL_RENAMED_0x7f0e049d.xml"):
@@ -120,8 +155,12 @@ else:
 # Structural guards: header precedes the grid; RecyclerView is below it;
 # phone layout has two columns; reverse-layout is disabled without touching final fields.
 check = dialog.read_text(encoding="utf-8")
-if 'n0:background="@drawable/bmod_group_bar_bg"' not in check:
-    raise SystemExit("Expanded tab-grid dialog does not have the shared panel background")
+if 'n0:background="@drawable/bmod_group_bar_bg"' not in check or 'n0:translationY="-32.0dp"' not in check:
+    raise SystemExit("Expanded tab-grid dialog panel background/top offset is missing")
+
+dialog_smali_check = Path("work/dec/smali_classes6/org/chromium/chrome/browser/tasks/tab_management/TabGridDialogView.smali").read_text(encoding="utf-8")
+if 'const v1, 0x7f090a26' not in dialog_smali_check or 'setBackgroundResource(I)V' not in dialog_smali_check:
+    raise SystemExit("Runtime dialog background re-application is missing")
 toolbar = 'n0:id="@id/tab_grid_dialog_toolbar_container"'
 grid = 'n0:id="@id/tab_grid_dialog_recycler_view_container"'
 if check.index(toolbar) >= check.index(grid) or 'n0:layout_below="@id/tab_grid_dialog_toolbar_container"' not in check:
