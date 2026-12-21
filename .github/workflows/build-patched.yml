@@ -78,7 +78,7 @@ jobs:
           cp -r "$P/res/." work/dec/res/
           cp -r "$P/smali_classes5/." work/dec/smali_classes5/
           python3 scripts/patch_group_panel.py | tee out/group-panel-patch.log
-          grep -q 'bmod_group_bar_bg' work/dec/res/layout/APKTOOL_RENAMED_0x7f0e049b.xml
+          grep -q 'background="@drawable/APKTOOL_RENAMED_0x7f090986"' work/dec/res/layout/APKTOOL_RENAMED_0x7f0e049b.xml
           grep -q '@android:color/transparent' work/dec/res/layout/APKTOOL_RENAMED_0x7f0e049c.xml
           grep -q 'layout_below="@id/tab_grid_dialog_toolbar_container"' work/dec/res/layout/APKTOOL_RENAMED_0x7f0e049b.xml
 
