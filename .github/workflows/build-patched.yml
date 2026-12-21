@@ -82,6 +82,16 @@ jobs:
           grep -q '@android:color/transparent' work/dec/res/layout/APKTOOL_RENAMED_0x7f0e049c.xml
           grep -q 'layout_below="@id/tab_grid_dialog_toolbar_container"' work/dec/res/layout/APKTOOL_RENAMED_0x7f0e049b.xml
 
+      - name: Export tab-group diagnostics
+        run: |
+          mkdir -p out/source-check/layouts out/source-check/smali
+          cp work/dec/smali_classes6/bmod/Tabs.smali out/source-check/smali/Tabs.smali
+          cp work/dec/smali_classes5/org/chromium/chrome/browser/tasks/tab_management/TabListRecyclerView.smali out/source-check/smali/TabListRecyclerView.smali
+          for id in 00f0 01d9 02da 02db 049a 049b 049c 049d 04af; do
+            cp "work/dec/res/layout/APKTOOL_RENAMED_0x7f0e${id}.xml" "out/source-check/layouts/${id}.xml"
+          done
+          cp work/dec/res/drawable/APKTOOL_RENAMED_0x7f090986.xml out/source-check/ || true
+
       - name: Build
         shell: bash
         run: |
