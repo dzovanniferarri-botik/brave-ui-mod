@@ -448,6 +448,12 @@ finish_runtime = """    invoke-virtual {p0}, Landroid/view/View;->getResources()
 
     invoke-virtual {p0, v0}, Landroid/view/View;->setClipToOutline(Z)V
 
+    new-instance v0, Ljava/lang/ref/WeakReference;
+
+    invoke-direct {v0, p0}, Ljava/lang/ref/WeakReference;-><init>(Ljava/lang/Object;)V
+
+    sput-object v0, Lbmod/Pill;->sGroupToolbar:Ljava/lang/ref/WeakReference;
+
 """
 if finish_body.count(finish_anchor) != 1:
     raise SystemExit("TabGroupUiToolbarView onFinishInflate return point changed")
@@ -466,12 +472,60 @@ if layout_body.count(layout_anchor) != 1:
     raise SystemExit("TabGroupUiToolbarView superclass layout call changed")
 layout_body = layout_body.replace(
     layout_anchor,
-    layout_anchor + "\n\n    invoke-virtual {p0}, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodPositionAboveBottom()V",
+    layout_anchor + "\n\n    invoke-virtual {p0}, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodApplyPillGlass()V\n\n    invoke-virtual {p0}, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodPositionAboveBottom()V",
     1,
 )
 group_text = on_layout[0] + ".method public final onLayout(ZIIII)V" + layout_body + ".end method" + layout_tail
 
 position_method = """
+
+.method public final bmodApplyPillGlass()V
+    .locals 3
+
+    invoke-virtual {p0}, Landroid/view/View;->getResources()Landroid/content/res/Resources;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
+
+    move-result-object v0
+
+    iget v0, v0, Landroid/content/res/Configuration;->uiMode:I
+
+    and-int/lit8 v0, v0, 0x30
+
+    const/16 v1, 0x20
+
+    const/4 v2, 0x0
+
+    if-ne v0, v1, :bmod_group_glass_light
+
+    const/4 v2, 0x1
+
+    :bmod_group_glass_light
+    invoke-virtual {p0}, Landroid/view/View;->getResources()Landroid/content/res/Resources;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Landroid/content/res/Resources;->getDisplayMetrics()Landroid/util/DisplayMetrics;
+
+    move-result-object v0
+
+    iget v0, v0, Landroid/util/DisplayMetrics;->density:F
+
+    const/high16 v1, 0x41b00000
+
+    mul-float/2addr v1, v0
+
+    invoke-static {p0, v2, v1}, Lbmod/Pill;->glass(Landroid/view/View;ZF)V
+
+    const/4 v0, 0x1
+
+    invoke-virtual {p0, v0}, Landroid/view/View;->setClipToOutline(Z)V
+
+    return-void
+.end method
+
 .method public final bmodPositionAboveBottom()V
     .locals 8
 
@@ -672,6 +726,10 @@ position_method = """
 
     invoke-virtual {p0, v0}, Landroid/view/View;->setVisibility(I)V
 
+    const/4 v1, 0x0
+
+    invoke-virtual {p0, v1}, Landroid/view/View;->setAlpha(F)V
+
     const/4 v0, 0x1
 
     invoke-virtual {p0, v0}, Landroid/view/View;->setClickable(Z)V
@@ -719,27 +777,21 @@ group_text = group_text + position_method
 group_toolbar_smali.write_text(group_text, encoding="utf-8")
 
 pill_text = pill_smali.read_text(encoding="utf-8")
+if ".field public static sGroupToolbar:Ljava/lang/ref/WeakReference;" not in pill_text:
+    pill_text = pill_text.replace(
+        ".field static sRow:Landroid/widget/LinearLayout;",
+        ".field static sRow:Landroid/widget/LinearLayout;\\n\\n.field public static sGroupToolbar:Ljava/lang/ref/WeakReference;",
+        1,
+    )
 group_helper = """
 .method static groupToolbar(Z)V
-    .locals 2
+    .locals 1
 
-    sget-object v0, Lbmod/Pill;->sAct:Ljava/lang/ref/WeakReference;
+    sget-object v0, Lbmod/Pill;->sGroupToolbar:Ljava/lang/ref/WeakReference;
 
     if-eqz v0, :bmod_group_dispatch_done
 
     invoke-virtual {v0}, Ljava/lang/ref/WeakReference;->get()Ljava/lang/Object;
-
-    move-result-object v0
-
-    instance-of v1, v0, Landroid/app/Activity;
-
-    if-eqz v1, :bmod_group_dispatch_done
-
-    check-cast v0, Landroid/app/Activity;
-
-    const v1, 0x7f010fcc
-
-    invoke-virtual {v0, v1}, Landroid/app/Activity;->findViewById(I)Landroid/view/View;
 
     move-result-object v0
 
