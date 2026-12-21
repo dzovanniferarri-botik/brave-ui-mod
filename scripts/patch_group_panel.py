@@ -85,8 +85,7 @@ new_flags = (
 )
 if old_flags in stack:
     TABS.write_text(stack.replace(old_flags, new_flags, 1), encoding="utf-8")
-elif ('iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->v:Z' in stack
-      and 'iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->w:Z' in stack):
+elif 'iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->v:Z' in stack:
     pass
 else:
     raise SystemExit("Could not locate LinearLayoutManager reverse/stack-from-end flags in Tabs.stack")
@@ -111,8 +110,9 @@ if len(method) != 2 or "const/4 v3, 0x2" not in method[1].split(".end method", 1
     raise SystemExit("Could not verify the two-column phone grid configuration")
 
 stack_method = TABS.read_text(encoding="utf-8").split(".method public static stack(", 1)[1].split(".end method", 1)[0]
-for field in ("v", "w"):
-    if f"iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->{field}:Z" not in stack_method:
-        raise SystemExit(f"RecyclerView {field} layout flag was not disabled")
+if "iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->v:Z" not in stack_method:
+    raise SystemExit("RecyclerView reverse-layout flag was not disabled")
+if "iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->w:Z" in stack_method:
+    raise SystemExit("Refusing to write final stack-from-end field LinearLayoutManager.w")
 
 print("Expanded group: original surface restored; theme-resolved shared panel; tab grid below header; two columns; normal top order; centered close glyph.")
