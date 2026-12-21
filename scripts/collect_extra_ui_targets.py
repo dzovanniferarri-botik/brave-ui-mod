@@ -32,7 +32,7 @@ for d in layout_dirs:
             data = f.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        found = [name for name in ids if re.search(r"(?:@\\+?id/|\\b)"+re.escape(name)+r"\\b", data)]
+        found = [name for name in ids if re.search(r"(?:@\+?id/|\b)"+re.escape(name)+r"\b", data)]
         if found:
             layout_hits[f] = found
 
@@ -91,7 +91,7 @@ for d in sorted(root.glob("res/values*")):
             continue
         data = f.read_text(encoding="utf-8", errors="replace")
         if any(s in data.lower() for s in ("1 вкладка", "1 tab", "tab_group", "tab group")) or any(
-            re.search(r'<(?:string|plurals)\\s+name="'+re.escape(ref)+r'"', data) for ref in string_refs
+            re.search(r'<(?:string|plurals)\s+name="'+re.escape(ref)+r'"', data) for ref in string_refs
         ):
             shutil.copy2(f, values_out / (d.name + "__" + f.name))
 
@@ -112,21 +112,21 @@ for dex, src, rel in smali_hits:
 
 # Also include a compact source index with IDs, drawable dependencies and smali paths.
 with (out / "README.txt").open("w", encoding="utf-8") as f:
-    f.write("Brave APK — expanded UI diagnostics\\n")
-    f.write("Requested view IDs and containing layouts:\\n")
+    f.write("Brave APK — expanded UI diagnostics\n")
+    f.write("Requested view IDs and containing layouts:\n")
     for src, found in sorted(layout_hits.items(), key=lambda x: str(x[0])):
-        f.write(f"- {src.relative_to(root)}: {', '.join(found)}\\n")
-    f.write("\\nCopied layouts (including included children):\\n")
+        f.write(f"- {src.relative_to(root)}: {', '.join(found)}\n")
+    f.write("\nCopied layouts (including included children):\n")
     for src in sorted(copied_layouts, key=str):
-        f.write(f"- {src.relative_to(root)}\\n")
-    f.write("\\nDrawable XML dependencies discovered from target layouts:\\n")
+        f.write(f"- {src.relative_to(root)}\n")
+    f.write("\nDrawable XML dependencies discovered from target layouts:\n")
     for src in sorted(copied_drawables, key=str):
-        f.write(f"- {src.relative_to(root)}\\n")
-    f.write("\\nSmali targets:\\n")
+        f.write(f"- {src.relative_to(root)}\n")
+    f.write("\nSmali targets:\n")
     for dex, src, rel in smali_hits:
-        f.write(f"- {dex}/{rel}\\n")
+        f.write(f"- {dex}/{rel}\n")
     if not smali_hits:
-        f.write("- NOT FOUND in decoded smali trees\\n")
+        f.write("- NOT FOUND in decoded smali trees\n")
 
 print(f"Layouts: {len(copied_layouts)}; drawable XMLs: {len(copied_drawables)}; smali targets: {len(smali_hits)}")
 if not smali_hits:
