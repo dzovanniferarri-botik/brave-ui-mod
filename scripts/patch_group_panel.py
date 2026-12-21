@@ -99,7 +99,6 @@ smali_anchor = "    const v0, 0x7f010fb1"
 if smali_text.count(smali_anchor) != 1:
     raise SystemExit("TabGridDialogView.onFinishInflate insertion point changed")
 smali_runtime = ""
-smali_text = smali_text.replace(smali_anchor, smali_runtime + smali_anchor, 1)"""
 smali_text = smali_text.replace(smali_anchor, smali_runtime + smali_anchor, 1)
 dialog_smali.write_text(smali_text, encoding="utf-8")
 
@@ -660,12 +659,6 @@ position_method = """
     const/4 v0, 0x1
 
     invoke-virtual {p0, v0}, Landroid/view/View;->setClickable(Z)V
-
-    iget v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodBaseTranslationY:F
-
-    invoke-virtual {p0, v1}, Landroid/view/View;->setTranslationY(F)V
-
-    invoke-virtual {p0}, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodPositionAboveBottom()V
 
     invoke-virtual {p0}, Landroid/view/View;->animate()Landroid/view/ViewPropertyAnimator;
 
