@@ -1,0 +1,58 @@
+name: Analyze Brave APK — Expanded UI Report
+
+on:
+  push:
+    branches:
+      - expanded-analysis
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install APK analysis tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y unzip zip file aapt
+          curl -fL --retry 3 -o /tmp/apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar
+          echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  /tmp/apktool.jar" | sha256sum -c -
+          printf '#!/bin/sh\nexec java -jar /tmp/apktool.jar "$@"\n' | sudo tee /usr/local/bin/apktool >/dev/null
+          sudo chmod +x /usr/local/bin/apktool
+          apktool version
+
+      - name: Download original Brave APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir -p input report
+          gh release download brave-1.97.56 --repo "$GH_REPO" --pattern "Brave_1.97.56.apk" --dir input
+          test -s input/Brave_1.97.56.apk
+          sha256sum input/Brave_1.97.56.apk | tee report/original-sha256.txt
+          aapt dump badging input/Brave_1.97.56.apk | tee report/original-badging.txt
+
+      - name: Decode and collect requested resources and smali
+        run: |
+          set -euo pipefail
+          apktool d -f input/Brave_1.97.56.apk -o decoded 2>&1 | tee report/apktool-decode.log
+          python3 scripts/collect_extra_ui_targets.py decoded report/extra-ui-targets
+          cp decoded/AndroidManifest.xml report/decoded-manifest.xml
+          test -s report/extra-ui-targets/README.txt
+          zip -qr brave-apk-expanded-ui-report.zip report
+
+      - name: Upload expanded report
+        uses: actions/upload-artifact@v4
+        with:
+          name: brave-apk-expanded-ui-report
+          path: brave-apk-expanded-ui-report.zip
+          if-no-files-found: error
+          retention-days: 14
