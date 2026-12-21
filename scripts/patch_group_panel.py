@@ -82,7 +82,7 @@ replace_once(
 )
 
 # Re-apply the dialog surface at runtime after Chromium initializes its views.
-dialog_smali = Path("work/dec/smali_classes6/org/chromium/chrome/browser/tasks/tab_management/TabGridDialogView.smali")
+dialog_smali = Path("work/dec/smali_classes5/org/chromium/chrome/browser/tasks/tab_management/TabGridDialogView.smali")
 smali_text = dialog_smali.read_text(encoding="utf-8")
 smali_anchor = "    const v0, 0x7f010fb1"
 if smali_text.count(smali_anchor) != 1:
