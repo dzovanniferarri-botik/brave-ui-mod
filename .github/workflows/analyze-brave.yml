@@ -93,7 +93,7 @@ jobs:
           test -d jadx-out
           mkdir -p report/dex-sources
           find jadx-out -type f -name '*.java' \
-            \( -iname '*TabGroup*' -o -iname '*LocationBar*' -o -iname '*Toolbar*' -o -iname '*BrowserControls*' -o -iname '*LayoutState*' \) \
+            \( -iname '*TabGroup*' -o -path '*/tasks/tab_management/*.java' -o -iname '*LocationBar*' -o -iname '*Toolbar*' -o -iname '*BrowserControls*' -o -iname '*LayoutState*' \) \
             -print > report/dex-class-index.txt
           while IFS= read -r src; do
             rel="${src#jadx-out/}"
