@@ -1,49 +1,53 @@
 #!/usr/bin/env python3
-"""Collect concrete Brave 1.97.56 layouts for the all-tabs (tab switcher) screen."""
+"""Collect the exact all-tabs screen layouts and their included child layouts."""
 from pathlib import Path
+import re
 import shutil
 import sys
 
 root = Path(sys.argv[1] if len(sys.argv) > 1 else "decoded")
 out = Path(sys.argv[2] if len(sys.argv) > 2 else "report/tab-switcher-targets")
-out.mkdir(parents=True, exist_ok=True)
+layout_root = root / "res/layout"
+dest_root = out / "layout"
+dest_root.mkdir(parents=True, exist_ok=True)
 
-needles = (
-    "TabGridView",
-    "TabListRecyclerView",
-    "tab_list_recycler_view",
-    "tab_list_container",
-    "tab_switcher_view_holder",
-    "tab_switcher_module_container",
-    "bottom_toolbar_tab_switcher",
-    "tab_switcher_button",
-)
-found = []
-for folder in (root / "res/layout", root / "res/layout-land", root / "res/layout-sw600dp"):
-    if not folder.exists():
+# Verified from Brave 1.97.56 resource IDs and tab-switcher view hierarchy.
+seeds = {
+    "APKTOOL_RENAMED_0x7f0e0499.xml",  # TabGridView item wrapper
+    "APKTOOL_RENAMED_0x7f0e04af.xml",  # all-tabs grid RecyclerView
+    "APKTOOL_RENAMED_0x7f0e04b8.xml",  # tab switcher view holder
+    "APKTOOL_RENAMED_0x7f0e00f4.xml",  # bottom tab-switcher toolbar
+}
+queue = list(seeds)
+copied = {}
+while queue:
+    name = queue.pop()
+    if name in copied:
         continue
-    for src in folder.glob("*.xml"):
-        data = src.read_text(encoding="utf-8", errors="replace")
-        if any(token in data for token in needles):
-            dst = out / folder.name / src.name
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, dst)
-            found.append((src, data))
+    src = layout_root / name
+    if not src.is_file():
+        continue
+    data = src.read_text(encoding="utf-8", errors="replace")
+    copied[name] = data
+    shutil.copy2(src, dest_root / name)
+    # Resolve layout includes and ViewStub targets recursively.
+    for ref in re.findall(r'layout="@layout/([^"]+)"', data):
+        child = ref + ".xml"
+        if child not in copied:
+            queue.append(child)
 
-if not found:
-    raise SystemExit("No all-tabs layout candidates found; refusing to build a speculative patch")
+if not copied:
+    raise SystemExit("No verified all-tabs layouts found; refusing speculative patch")
 
-# Also preserve the resource name map and IDs needed to resolve layout references.
 for rel in ("res/values/public.xml", "res/values/ids.xml"):
     src = root / rel
     if src.is_file():
         shutil.copy2(src, out / src.name)
 
 with (out / "layout-index.txt").open("w", encoding="utf-8") as f:
-    for src, data in found:
-        f.write(f"===== {src} =====\n")
+    for name, data in sorted(copied.items()):
+        f.write(f"===== {name} =====\n")
         for i, line in enumerate(data.splitlines(), 1):
-            if any(token in line for token in needles):
-                f.write(f"{i}: {line.strip()}\n")
+            f.write(f"{i}: {line.strip()}\n")
 
-print(f"Collected {len(found)} candidate layouts for the all-tabs screen.")
+print(f"Collected {len(copied)} all-tabs layouts including recursively included card/toolbar layouts.")
