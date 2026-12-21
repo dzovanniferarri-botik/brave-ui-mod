@@ -114,6 +114,18 @@ jobs:
           cp work/dec/res/values/public.xml out/source-check/card-resources/public.xml
           cp work/dec/res/values/dimens.xml out/source-check/card-resources/dimens.xml
           grep -nE 'action_button|tab_group_ui_container|tab_group_ui_toolbar_view|tab_list_recycler_view|dialog_container_view|tab_grid_dialog' work/dec/res/values/public.xml > out/source-check/card-resources/relevant-public.txt || true
+          cp work/dec/res/values/colors.xml out/source-check/card-resources/colors.xml
+          cp work/dec/res/values/attrs.xml out/source-check/card-resources/attrs.xml
+          cp work/dec/res/values/styles.xml out/source-check/card-resources/styles.xml
+          grep -RniE '0x7f010fcb|0x7f010fc9|tab_group_ui_dialog_container|tab_group_ui_container' work/dec/smali_classes5 work/dec/smali_classes6 > out/source-check/group-dialog-controller-references.txt || true
+          grep -RniE '0x7f01007b|action_button' work/dec/smali_classes5/org/chromium/chrome/browser/tasks/tab_management work/dec/smali_classes5/org/chromium/chrome/browser/tab_ui work/dec/smali_classes6/bmod > out/source-check/action-button-smali-references.txt || true
+          cp work/dec/res/layout/APKTOOL_RENAMED_0x7f0e049a.xml out/source-check/group-layouts/049a-original.xml
+          cp work/dec/res/layout/APKTOOL_RENAMED_0x7f0e00f0.xml out/source-check/group-layouts/00f0-current.xml
+          cp work/dec/res/drawable/APKTOOL_RENAMED_0x7f090984.xml out/source-check/card-resources/card-background.xml
+          cp work/dec/res/drawable/APKTOOL_RENAMED_0x7f0904ed.xml out/source-check/card-resources/group-toolbar-background.xml || true
+          cp work/dec/res/values/public.xml out/source-check/card-resources/public.xml
+          cp work/dec/res/drawable/APKTOOL_RENAMED_0x7f090531.xml out/source-check/card-resources/close-icon.xml || true
+          cp work/dec/res/drawable/APKTOOL_RENAMED_0x7f090563.xml out/source-check/card-resources/selection-icon.xml || true
           find work/dec/smali_classes5 work/dec/smali_classes6 -type f -name '*.smali' -print0 | xargs -0 grep -lE 'tab_group_ui_toolbar_view|tab_group_ui_container|tab_list_recycler_view|action_button' > out/source-check/relevant-smali-files.txt || true
           for id in 00f0 01d9 02da 02db 049a 049b 049c 049d 04af; do
             cp "work/dec/res/layout/APKTOOL_RENAMED_0x7f0e${id}.xml" "out/source-check/layouts/${id}.xml"
