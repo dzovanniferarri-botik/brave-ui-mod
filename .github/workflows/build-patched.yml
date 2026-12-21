@@ -96,6 +96,19 @@ jobs:
           cp work/dec/smali_classes6/avj.smali out/source-check/smali/avj.smali
           grep -RniE '0x7f01007b|action_button' work/dec/smali_classes5 work/dec/smali_classes6/bmod > out/source-check/action-button-references.txt || true
           grep -q 'const/4 v1, 0x0' work/dec/smali_classes6/bmod/Tabs.smali
+          mkdir -p out/source-check/group-layouts out/source-check/group-smali out/source-check/card-resources
+          for id in 00e8 00f0 01d9 049a 049b 049c 049d 04af; do
+            cp "work/dec/res/layout/APKTOOL_RENAMED_0x7f0e${id}.xml" "out/source-check/group-layouts/${id}.xml"
+          done
+          grep -RIlE 'tab_group_ui_container|tab_group_ui_toolbar_view|tab_list_recycler_view' work/dec/res/layout > out/source-check/group-layouts-matches.txt || true
+          while IFS= read -r f; do cp "$f" "out/source-check/group-layouts/"; done < out/source-check/group-layouts-matches.txt
+          find work/dec/smali_classes5 work/dec/smali_classes6 -type f \( -iname '*TabGroup*' -o -iname '*TabList*' -o -iname '*TabGrid*' -o -iname '*TabThumbnail*' \) -print > out/source-check/group-smali-matches.txt
+          while IFS= read -r f; do cp "$f" "out/source-check/group-smali/"; done < out/source-check/group-smali-matches.txt
+          cp work/dec/res/drawable/APKTOOL_RENAMED_0x7f090984.xml out/source-check/card-resources/ || true
+          cp work/dec/res/drawable/APKTOOL_RENAMED_0x7f090987.xml out/source-check/card-resources/ || true
+          cp work/dec/res/drawable/APKTOOL_RENAMED_0x7f0909a0.xml out/source-check/card-resources/ || true
+          cp work/dec/res/drawable/APKTOOL_RENAMED_0x7f09099f.xml out/source-check/card-resources/ || true
+          grep -nE '0x7f080c9[0-9a-f]|0x7f080cf[0-9a-f]' work/dec/res/values/public.xml > out/source-check/card-resources/dimen-public.txt || true
           for id in 00f0 01d9 02da 02db 049a 049b 049c 049d 04af; do
             cp "work/dec/res/layout/APKTOOL_RENAMED_0x7f0e${id}.xml" "out/source-check/layouts/${id}.xml"
           done
