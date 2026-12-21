@@ -24,7 +24,7 @@ def update_tag(path, tag_start, attrs):
         raise SystemExit(f"Malformed XML in {path}")
     tag = data[start:end + 1]
     for key, value in attrs.items():
-        pattern = re.compile(r'(' + re.escape(key) + r'=\")[^\"]*(\")')
+        pattern = re.compile(r'(' + re.escape(key) + r'=")[^"]*(")')
         if pattern.search(tag):
             tag = pattern.sub(lambda m: m.group(1) + value + m.group(2), tag, count=1)
         else:
