@@ -108,7 +108,7 @@ dialog = LAYOUT / "APKTOOL_RENAMED_0x7f0e049b.xml"
 replace_once(
     dialog,
     'n0:background="@drawable/APKTOOL_RENAMED_0x7f090986" n0:layout_width="match_parent" n0:layout_height="match_parent" n0:contentDescription="@string/APKTOOL_RENAMED_0x7f1402b7"',
-    'n0:background="@drawable/bmod_group_bar_bg" n0:layout_width="match_parent" n0:layout_height="match_parent" n0:layout_margin="8.0dp" n0:clipToOutline="true" n0:contentDescription="@string/APKTOOL_RENAMED_0x7f1402b7"',
+    'n0:background="@drawable/bmod_group_bar_bg" n0:layout_width="match_parent" n0:layout_height="match_parent" n0:layout_margin="8.0dp" n0:contentDescription="@string/APKTOOL_RENAMED_0x7f1402b7"',
 )
 
 # The dialog root is also given the glass surface. The child surface alone
