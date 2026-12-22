@@ -73,7 +73,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p out/source-check/baseline/layouts out/source-check/baseline/smali out/source-check/baseline/values
-          for id in 00e8 00f0 00f1 01d9 02da 02db 049a 049b 049c 049d 04a2; do
+          for id in 00e8 00f0 00f1 00f2 01d9 02da 02db 049a 049b 049c 049d 04a2; do
             cp "work/dec/res/layout/APKTOOL_RENAMED_0x7f0e${id}.xml" "out/source-check/baseline/layouts/${id}.xml"
           done
           cp work/dec/smali_classes5/org/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView.smali out/source-check/baseline/smali/
@@ -135,10 +135,10 @@ jobs:
               raise SystemExit("Public scroll-state bridge is missing")
           PY
           mkdir -p out/source-check/group-layouts out/source-check/group-smali out/source-check/card-resources
-          for id in 00e8 00f0 00f1 01d9 049a 049b 049c 049d 04a2 04af; do
+          for id in 00e8 00f0 00f1 00f2 01d9 049a 049b 049c 049d 04a2 04af; do
             cp "work/dec/res/layout/APKTOOL_RENAMED_0x7f0e${id}.xml" "out/source-check/group-layouts/${id}.xml"
           done
-          grep -RIlE 'tab_group_ui_container|tab_group_ui_toolbar_view|tab_list_recycler_view' work/dec/res/layout > out/source-check/group-layouts-matches.txt || true
+          grep -RIlE 'tab_group_ui_container|tab_group_ui_toolbar_view|tab_list_recycler_view|APKTOOL_RENAMED_0x7f0e00f0|bottom_toolbar' work/dec/res/layout > out/source-check/group-layouts-matches.txt || true
           while IFS= read -r f; do cp "$f" "out/source-check/group-layouts/"; done < out/source-check/group-layouts-matches.txt
           find work/dec/smali_classes5 work/dec/smali_classes6 -type f \( -iname '*TabGroup*' -o -iname '*TabList*' -o -iname '*TabGrid*' -o -iname '*TabThumbnail*' \) -print > out/source-check/group-smali-matches.txt
           while IFS= read -r f; do cp "$f" "out/source-check/group-smali/"; done < out/source-check/group-smali-matches.txt
@@ -173,7 +173,7 @@ jobs:
           find work/dec/res -type f -name 'APKTOOL_RENAMED_0x7f090968*' -print >> out/source-check/card-resources/close-button-resource-paths.txt
           while IFS= read -r f; do cp "$f" out/source-check/card-resources/; done < out/source-check/card-resources/close-button-resource-paths.txt
           find work/dec/smali_classes5 work/dec/smali_classes6 -type f -name '*.smali' -print0 | xargs -0 grep -lE 'tab_group_ui_toolbar_view|tab_group_ui_container|tab_list_recycler_view|action_button' > out/source-check/relevant-smali-files.txt || true
-          for id in 00f0 00f1 01d9 02da 02db 049a 049b 049c 049d 04af; do
+          for id in 00f0 00f1 00f2 01d9 02da 02db 049a 049b 049c 049d 04af; do
             cp "work/dec/res/layout/APKTOOL_RENAMED_0x7f0e${id}.xml" "out/source-check/layouts/${id}.xml"
           done
           cp work/dec/res/drawable/APKTOOL_RENAMED_0x7f090986.xml out/source-check/ || true
