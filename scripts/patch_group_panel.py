@@ -841,7 +841,7 @@ if theme_body.count(theme_anchor) != 1:
     raise SystemExit("Pill.theme pillStyle insertion point changed")
 theme_body = theme_body.replace(
     theme_anchor,
-    theme_anchor + "\\n\\n    invoke-static {}, Lbmod/Pill;->groupToolbarStyle()V",
+    theme_anchor + "\n\n    invoke-static {}, Lbmod/Pill;->groupToolbarStyle()V",
     1,
 )
 pill_text = pill_text[:theme_start] + theme_body + pill_text[theme_end:]
@@ -971,7 +971,7 @@ scroll_dispatch = """    sget-boolean v4, Lbmod/Pill;->sManual:Z
 """
 scroll_body = scroll_body.replace(
     scroll_anchor,
-    scroll_anchor + "\\n\\n" + scroll_dispatch,
+    scroll_anchor + "\n\n" + scroll_dispatch,
     1,
 )
 pill_text = pill_text[:scroll_start] + scroll_body + pill_text[scroll_end:]
@@ -1125,6 +1125,9 @@ if ".method public static groupSurface(Landroid/view/View;)V" not in pill_check 
     raise SystemExit("Exact address-pill surface recipe is not applied to the group toolbar")
 if "Lbmod/Pill;->groupToolbarStyle()V" not in pill_check:
     raise SystemExit("Group-toolbar style is not refreshed after theme changes")
+theme_check = pill_check.split(".method static theme()V", 1)
+if len(theme_check) != 2 or "Lbmod/Pill;->groupToolbarStyle()V" not in theme_check[1].split(".end method", 1)[0]:
+    raise SystemExit("Pill.theme does not reapply the exact address-pill style to the group toolbar")
 favicon_check = favicon_layout.read_text(encoding="utf-8")
 if 'n0:scaleType="centerInside"' not in favicon_check or 'n0:clipToOutline="true"' in favicon_check:
     raise SystemExit("Favicon is stretched or clipped to an oval")
