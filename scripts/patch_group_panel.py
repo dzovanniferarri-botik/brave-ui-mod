@@ -137,11 +137,11 @@ if not panel_match:
     raise SystemExit("dialog_container_view panel was not found")
 panel_tag = panel_match.group(0)
 if 'n0:layout_marginBottom="' not in panel_tag:
-    if 'n0:layout_margin="8.0dp"' not in panel_tag:
-        raise SystemExit("dialog_container_view stock 8dp margin changed")
+    if 'n0:layout_height="match_parent"' not in panel_tag:
+        raise SystemExit("dialog_container_view is no longer a match-parent shared panel")
     panel_new = panel_tag.replace(
-        'n0:layout_margin="8.0dp"',
-        'n0:layout_margin="8.0dp" n0:layout_marginBottom="40.0dp"',
+        'n0:layout_height="match_parent"',
+        'n0:layout_height="match_parent" n0:layout_marginBottom="40.0dp"',
         1,
     )
     dialog_markup = dialog_markup.replace(panel_tag, panel_new, 1)
