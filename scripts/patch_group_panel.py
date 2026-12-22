@@ -437,11 +437,23 @@ finish_runtime = """    iget-object v0, p0, Lorg/chromium/chrome/browser/tasks/t
 
     if-eqz v0, :bmod_group_finish_surface_done
 
-    invoke-static {v0}, Lbmod/Pill;->groupSurface(Landroid/view/View;)V
+    # z initially points to main_content. Animate its parent so the background,
+    # toolbar controls and both horizontal fade masks move as one surface.
+    invoke-virtual {v0}, Landroid/view/View;->getParent()Landroid/view/ViewParent;
 
-    const/4 v1, 0x1
+    move-result-object v1
 
-    invoke-virtual {v0, v1}, Landroid/view/View;->setClipToOutline(Z)V
+    if-eqz v1, :bmod_group_finish_surface_done
+
+    check-cast v1, Landroid/view/ViewGroup;
+
+    iput-object v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->z:Landroid/view/ViewGroup;
+
+    invoke-static {v1}, Lbmod/Pill;->groupSurface(Landroid/view/View;)V
+
+    const/4 v2, 0x1
+
+    invoke-virtual {v1, v2}, Landroid/view/View;->setClipToOutline(Z)V
 
     :bmod_group_finish_surface_done
     new-instance v0, Ljava/lang/ref/WeakReference;
@@ -541,12 +553,6 @@ position_method = """
 
     move-result-object v2
 
-    const/4 v3, 0x0
-
-    invoke-virtual {v2, v3}, Landroid/view/ViewPropertyAnimator;->alpha(F)Landroid/view/ViewPropertyAnimator;
-
-    move-result-object v2
-
     const-wide/16 v0, 0x8c
 
     invoke-virtual {v2, v0, v1}, Landroid/view/ViewPropertyAnimator;->setDuration(J)Landroid/view/ViewPropertyAnimator;
@@ -570,8 +576,6 @@ position_method = """
 
     invoke-virtual {v1, v0}, Landroid/view/View;->setVisibility(I)V
 
-    invoke-virtual {v1, v0}, Landroid/view/View;->setAlpha(F)V
-
     const/4 v0, 0x1
 
     invoke-virtual {p0, v0}, Landroid/view/View;->setClickable(Z)V
@@ -591,12 +595,6 @@ position_method = """
     const/4 v3, 0x0
 
     invoke-virtual {v2, v3}, Landroid/view/ViewPropertyAnimator;->translationY(F)Landroid/view/ViewPropertyAnimator;
-
-    move-result-object v2
-
-    const/high16 v3, 0x3f800000
-
-    invoke-virtual {v2, v3}, Landroid/view/ViewPropertyAnimator;->alpha(F)Landroid/view/ViewPropertyAnimator;
 
     move-result-object v2
 
@@ -944,10 +942,21 @@ if len(style_method_check) != 2:
     raise SystemExit("Visible group toolbar style method is missing")
 style_body_check = style_method_check[1].split(".end method", 1)[0]
 if "->z:Landroid/view/ViewGroup;" not in style_body_check or "invoke-static {v0}, Lbmod/Pill;->groupSurface(Landroid/view/View;)V" not in style_body_check:
-    raise SystemExit("Address-pill surface is not applied to the visible main-content row")
+    raise SystemExit("Address-pill surface is not applied to the shared toolbar content frame")
+finish_method_check = group_check.split(".method public final onFinishInflate()V", 1)
+if len(finish_method_check) != 2:
+    raise SystemExit("TabGroupUiToolbarView.onFinishInflate is missing")
+finish_method_body = finish_method_check[1].split(".end method", 1)[0]
+if "View;->getParent()Landroid/view/ViewParent;" not in finish_method_body or "iput-object v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->z:Landroid/view/ViewGroup;" not in finish_method_body:
+    raise SystemExit("Toolbar animation target is not rebound to the parent containing both fade masks")
 animate_check = group_check.split(".method public final animateWithPill(Z)V", 1)
-if len(animate_check) != 2 or "groupHideDistance()F" not in animate_check[1].split(".end method", 1)[0]:
+if len(animate_check) != 2:
+    raise SystemExit("Group toolbar scroll animation is missing")
+animate_body = animate_check[1].split(".end method", 1)[0]
+if "groupHideDistance()F" not in animate_body:
     raise SystemExit("Group toolbar does not use the address-pill hide distance")
+if "ViewPropertyAnimator;->alpha(F)" in animate_body:
+    raise SystemExit("Group toolbar must match the address pill's translation-only scroll motion")
 pill_check = pill_smali.read_text(encoding="utf-8")
 if ".method public static groupIsScrollHidden()Z" not in pill_check or ".method public static groupHideDistance()F" not in pill_check:
     raise SystemExit("Public group-toolbar state/distance bridges are missing")
