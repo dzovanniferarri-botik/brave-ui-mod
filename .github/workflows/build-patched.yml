@@ -69,9 +69,25 @@ jobs:
           path.write_text(manifest, encoding="utf-8")
           PY
 
+      - name: Capture unmodified Brave UI baseline
+        run: |
+          set -euo pipefail
+          mkdir -p out/source-check/baseline/layouts out/source-check/baseline/smali out/source-check/baseline/values
+          for id in 00e8 00f0 01d9 02da 02db 049a 049b 049c 049d 04a2; do
+            cp "work/dec/res/layout/APKTOOL_RENAMED_0x7f0e${id}.xml" "out/source-check/baseline/layouts/${id}.xml"
+          done
+          cp work/dec/smali_classes5/org/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView.smali out/source-check/baseline/smali/
+          cp work/dec/smali_classes5/org/chromium/chrome/browser/tasks/tab_management/TabGridDialogView.smali out/source-check/baseline/smali/
+          cp work/dec/smali_classes5/org/chromium/chrome/browser/tasks/tab_management/TabGridView.smali out/source-check/baseline/smali/
+          cp work/dec/smali_classes6/bmod/Tabs.smali out/source-check/baseline/smali/
+          cp work/dec/smali_classes6/bmod/Pill.smali out/source-check/baseline/smali/
+          cp work/dec/res/values/public.xml work/dec/res/values/dimens.xml work/dec/res/values/colors.xml out/source-check/baseline/values/
+
       - name: Apply patch
         run: |
+          set -euo pipefail
           unzip -q brave-ui-patch-v1.zip -d work/patch
+          find work/patch/brave-ui-patch-v1/res -type f -print | sort > out/patch-source-files.txt
           P=work/patch/brave-ui-patch-v1
           grep -q "const/16 v1, 0xc8" work/dec/smali_classes5/org/chromium/chrome/browser/tasks/tab_management/TabListRecyclerView.smali
           test -f work/dec/res/layout/APKTOOL_RENAMED_0x7f0e00f0.xml
@@ -84,6 +100,7 @@ jobs:
 
       - name: Export tab-group diagnostics
         run: |
+          set -euo pipefail
           mkdir -p out/source-check/layouts out/source-check/smali
           mkdir -p out/source-check/mod-icon
           cp work/dec/AndroidManifest.xml out/source-check/mod-icon/AndroidManifest.xml
@@ -96,6 +113,7 @@ jobs:
           cp work/dec/smali_classes6/bmod/Tabs.smali out/source-check/smali/Tabs.smali
           cp work/dec/smali_classes5/org/chromium/chrome/browser/tasks/tab_management/TabListRecyclerView.smali out/source-check/smali/TabListRecyclerView.smali
           cp work/dec/smali_classes5/org/chromium/chrome/browser/tasks/tab_management/TabGridDialogView.smali out/source-check/smali/
+          cp work/dec/smali_classes5/org/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView.smali out/source-check/smali/
           cp work/dec/smali_classes5/org/chromium/chrome/browser/tasks/tab_management/TabGridDialogToolbarView.smali out/source-check/smali/ || true
           cp work/dec/smali_classes5/n2m.smali out/source-check/smali/ || true
           cp work/dec/smali_classes5/iwf.smali out/source-check/smali/ || true
@@ -103,9 +121,21 @@ jobs:
           cp work/dec/smali_classes6/bmod/Pill.smali out/source-check/smali/Pill.smali
           cp work/dec/smali_classes6/avj.smali out/source-check/smali/avj.smali
           grep -RniE '0x7f01007b|action_button' work/dec/smali_classes5 work/dec/smali_classes6/bmod > out/source-check/action-button-references.txt || true
-          grep -q 'const/4 v1, 0x0' work/dec/smali_classes6/bmod/Tabs.smali
+          python3 - <<'PY'
+          from pathlib import Path
+          tabs = Path("work/dec/smali_classes6/bmod/Tabs.smali").read_text(encoding="utf-8")
+          method = tabs.split(".method public static stack(", 1)[1].split(".end method", 1)[0]
+          if r"\n" in method:
+              raise SystemExit("Tabs.stack contains literal escaped newlines")
+          group = Path("work/dec/smali_classes5/org/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView.smali").read_text(encoding="utf-8")
+          if "Lbmod/Pill;->sScrollHidden:Z" in group:
+              raise SystemExit("Cross-package private sScrollHidden access remains")
+          pill = Path("work/dec/smali_classes6/bmod/Pill.smali").read_text(encoding="utf-8")
+          if ".method public static groupIsScrollHidden()Z" not in pill:
+              raise SystemExit("Public scroll-state bridge is missing")
+          PY
           mkdir -p out/source-check/group-layouts out/source-check/group-smali out/source-check/card-resources
-          for id in 00e8 00f0 01d9 049a 049b 049c 049d 04af; do
+          for id in 00e8 00f0 01d9 049a 049b 049c 049d 04a2 04af; do
             cp "work/dec/res/layout/APKTOOL_RENAMED_0x7f0e${id}.xml" "out/source-check/group-layouts/${id}.xml"
           done
           grep -RIlE 'tab_group_ui_container|tab_group_ui_toolbar_view|tab_list_recycler_view' work/dec/res/layout > out/source-check/group-layouts-matches.txt || true
@@ -151,6 +181,7 @@ jobs:
       - name: Build
         shell: bash
         run: |
+          set -euo pipefail
           java -jar apktool.jar b -o work/unsigned.apk work/dec 2>&1 | tee out/build.log
           mkdir -p work/manifest-restore
           cp work/original-manifest.bin work/manifest-restore/AndroidManifest.xml
@@ -160,10 +191,15 @@ jobs:
 
       - name: Align and sign
         run: |
+          set -euo pipefail
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/zipalign" -f -p 4 work/unsigned.apk work/aligned.apk
           keytool -genkeypair -keystore work/k.jks -storepass bmodpass -keypass bmodpass -alias bmod -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=bmod"
           "$BT/apksigner" sign --ks work/k.jks --ks-pass pass:bmodpass --out out/brave-patched.apk work/aligned.apk
+          "$BT/apksigner" verify --verbose --print-certs out/brave-patched.apk
+          "$BT/zipalign" -c -v 4 out/brave-patched.apk
+          unzip -t out/brave-patched.apk
+          sha256sum out/brave-patched.apk | tee out/brave-patched.sha256
 
       - uses: actions/upload-artifact@v4
         if: always()

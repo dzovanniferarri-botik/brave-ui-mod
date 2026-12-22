@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Patch the expanded Brave tab-group panel and tab-grid card alignment."""
 from pathlib import Path
+import re
 
 LAYOUT = Path("work/dec/res/layout")
 TABS = Path("work/dec/smali_classes6/bmod/Tabs.smali")
@@ -123,6 +124,29 @@ replace_once(
     'n0:background="@drawable/bmod_group_bar_bg" n0:layout_width="match_parent" n0:layout_height="match_parent" n0:contentDescription="@string/APKTOOL_RENAMED_0x7f1402b7"',
 )
 
+# Restore native full-screen host geometry; only inset the visible shared panel.
+dialog_markup = dialog.read_text(encoding="utf-8")
+root_match = re.search(r'<org\.chromium\.chrome\.browser\.tasks\.tab_management\.TabGridDialogView\b[^>]*>', dialog_markup)
+if not root_match:
+    raise SystemExit("TabGridDialogView root tag was not found")
+root_tag = root_match.group(0)
+root_clean = re.sub(r'\s+n0:(?:translationY|elevation)="[^"]+"', "", root_tag)
+dialog_markup = dialog_markup.replace(root_tag, root_clean, 1)
+panel_match = re.search(r'<RelativeLayout(?=[^>]*n0:id="@id/dialog_container_view")[^>]*>', dialog_markup)
+if not panel_match:
+    raise SystemExit("dialog_container_view panel was not found")
+panel_tag = panel_match.group(0)
+if 'n0:layout_marginBottom="' not in panel_tag:
+    if 'n0:layout_margin="8.0dp"' not in panel_tag:
+        raise SystemExit("dialog_container_view stock 8dp margin changed")
+    panel_new = panel_tag.replace(
+        'n0:layout_margin="8.0dp"',
+        'n0:layout_margin="8.0dp" n0:layout_marginBottom="40.0dp"',
+        1,
+    )
+    dialog_markup = dialog_markup.replace(panel_tag, panel_new, 1)
+dialog.write_text(dialog_markup, encoding="utf-8")
+
 # The dialog root is also given the glass surface. The child surface alone
 # was not visible consistently during Chromium's dialog transition.
 replace_once(
@@ -205,8 +229,6 @@ panel_style_method = """
     const/4 v1, 0x1
 
     invoke-virtual {v0, v1}, Landroid/view/View;->setClipToOutline(Z)V
-
-    invoke-virtual {v0}, Landroid/view/View;->bringToFront()V
 
     const/4 v1, 0x0
 
@@ -302,11 +324,7 @@ for name in ("APKTOOL_RENAMED_0x7f0e049c.xml", "APKTOOL_RENAMED_0x7f0e049d.xml")
     elif transparent not in data:
         raise SystemExit(f"{path}: toolbar background is neither original nor transparent")
 
-# Portrait uses the two-row toolbar (049d). Remove its extra top spacer
-# and reduce the toolbar height so the group title sits higher on screen.
-portrait_toolbar = LAYOUT / "APKTOOL_RENAMED_0x7f0e049d.xml"
-replace_once(portrait_toolbar, 'n0:layout_height="120.0dp"', 'n0:layout_height="104.0dp"')
-replace_once(portrait_toolbar, 'n0:layout_marginTop="10.0dp"', 'n0:layout_marginTop="0.0dp"')
+# Preserve stock portrait header height and spacing. Only its background is transparent.
 
 
 # The group strip uses the same glass treatment as the floating omnibox:
@@ -332,10 +350,17 @@ if len(favicon_matches) != 1:
         f"{favicon_layout}: expected one favicon_image ImageView, found {len(favicon_matches)}"
     )
 favicon_image = favicon_matches[0]
-if "n0:scaleType=" not in favicon_image:
-    favicon_image_new = favicon_image[:-2] + (
-        ' n0:scaleType="centerInside" />'
-    )
+favicon_image_new = re.sub(
+    r'\s+n0:(?:scaleType|background|clipToOutline)="[^"]+"',
+    "",
+    favicon_image,
+)
+favicon_image_new = favicon_image_new[:-2] + (
+    ' n0:scaleType="centerInside"'
+    ' n0:background="@drawable/bmod_favicon_circle_clip"'
+    ' n0:clipToOutline="true" />'
+)
+if favicon_image_new != favicon_image:
     favicon_xml = favicon_xml.replace(favicon_image, favicon_image_new, 1)
     favicon_layout.write_text(favicon_xml, encoding="utf-8")
 
@@ -379,7 +404,7 @@ if "n0:scaleType=" not in favicon_image:
     favicon_layout.write_text(favicon_xml, encoding="utf-8")
 
 pill_smali = Path("work/dec/smali_classes6/bmod/Pill.smali")
-ensure_public_mutable_field(pill_smali, "sScrollHidden:Z")
+# Keep sScrollHidden private; cross-package consumers use a public bridge below.
 ensure_public_method(pill_smali, "glass(Landroid/view/View;ZF)V")
 ensure_public_method(pill_smali, "hideDist()F")
 ensure_public_method(pill_smali, "dp(F)I")
@@ -396,9 +421,7 @@ group_text = group_text.replace(
     field_anchor,
     field_anchor
     + "\n\n"
-    + ".field public bmodBaseTranslationY:F\n"
-    + ".field public bmodGroupHidden:Z\n"
-    + ".field public bmodPositioned:Z",
+    + ".field public bmodGroupHidden:Z",
     1,
 )
 
@@ -410,71 +433,17 @@ if finish_body.count("    .locals 1") != 1:
     raise SystemExit("TabGroupUiToolbarView.onFinishInflate local register count changed")
 finish_body = finish_body.replace("    .locals 1", "    .locals 4", 1)
 finish_anchor = "    return-void"
-finish_runtime = """    invoke-virtual {p0}, Landroid/view/View;->getResources()Landroid/content/res/Resources;
+finish_runtime = """    iget-object v0, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->z:Landroid/view/ViewGroup;
 
-    move-result-object v0
+    if-eqz v0, :bmod_group_finish_surface_done
 
-    invoke-virtual {v0}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
-
-    move-result-object v0
-
-    iget v0, v0, Landroid/content/res/Configuration;->uiMode:I
-
-    and-int/lit8 v0, v0, 0x30
-
-    const/16 v1, 0x20
-
-    const/4 v2, 0x0
-
-    if-ne v0, v1, :group_toolbar_light
-
-    const/4 v2, 0x1
-
-    :group_toolbar_light
-    invoke-virtual {p0}, Landroid/view/View;->getResources()Landroid/content/res/Resources;
-
-    move-result-object v0
-
-    invoke-virtual {v0}, Landroid/content/res/Resources;->getDisplayMetrics()Landroid/util/DisplayMetrics;
-
-    move-result-object v0
-
-    iget v0, v0, Landroid/util/DisplayMetrics;->density:F
-
-    const/high16 v3, 0x41b00000
-
-    mul-float/2addr v3, v0
-
-    invoke-static {p0}, Lbmod/Pill;->groupSurface(Landroid/view/View;)V
+    invoke-static {v0}, Lbmod/Pill;->groupSurface(Landroid/view/View;)V
 
     const/4 v1, 0x1
 
-    invoke-virtual {p0, v1}, Landroid/view/View;->setClipToOutline(Z)V
+    invoke-virtual {v0, v1}, Landroid/view/View;->setClipToOutline(Z)V
 
-    const/4 v0, 0x0
-
-    invoke-virtual {p0, v0}, Landroid/view/ViewGroup;->setClipChildren(Z)V
-
-    invoke-virtual {p0, v0}, Landroid/view/ViewGroup;->setClipToPadding(Z)V
-
-    iget-object v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->y:Landroid/view/ViewGroup;
-
-    if-eqz v1, :group_toolbar_no_main_clip
-
-    invoke-virtual {v1, v0}, Landroid/view/ViewGroup;->setClipChildren(Z)V
-
-    invoke-virtual {v1, v0}, Landroid/view/ViewGroup;->setClipToPadding(Z)V
-
-    :group_toolbar_no_main_clip
-    iget-object v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->z:Landroid/view/ViewGroup;
-
-    if-eqz v1, :group_toolbar_no_strip_clip
-
-    invoke-virtual {v1, v0}, Landroid/view/ViewGroup;->setClipChildren(Z)V
-
-    invoke-virtual {v1, v0}, Landroid/view/ViewGroup;->setClipToPadding(Z)V
-
-    :group_toolbar_no_strip_clip
+    :bmod_group_finish_surface_done
     new-instance v0, Ljava/lang/ref/WeakReference;
 
     invoke-direct {v0, p0}, Ljava/lang/ref/WeakReference;-><init>(Ljava/lang/Object;)V
@@ -499,344 +468,155 @@ if layout_body.count(layout_anchor) != 1:
     raise SystemExit("TabGroupUiToolbarView superclass layout call changed")
 layout_body = layout_body.replace(
     layout_anchor,
-    layout_anchor + "\n\n    invoke-virtual {p0}, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodApplyPillGlass()V\n\n    invoke-virtual {p0}, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodPositionAboveBottom()V\n\n    sget-boolean v0, Lbmod/Pill;->sScrollHidden:Z\n\n    if-eqz v0, :bmod_group_layout_state_done\n\n    const/4 v0, 0x1\n\n    invoke-virtual {p0, v0}, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->animateWithPill(Z)V\n\n    :bmod_group_layout_state_done",
+    layout_anchor + "\n\n    invoke-static {}, Lbmod/Pill;->groupIsScrollHidden()Z\n\n    move-result v0\n\n    if-eqz v0, :bmod_group_layout_state_done\n\n    const/4 v0, 0x1\n\n    invoke-virtual {p0, v0}, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->animateWithPill(Z)V\n\n    :bmod_group_layout_state_done",
     1,
 )
 group_text = on_layout[0] + ".method public final onLayout(ZIIII)V" + layout_body + ".end method" + layout_tail
 
 position_method = """
-
 .method public final bmodApplyPillGlass()V
-    .locals 3
+    .locals 2
 
-    invoke-virtual {p0}, Landroid/view/View;->getResources()Landroid/content/res/Resources;
+    iget-object v0, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->z:Landroid/view/ViewGroup;
 
-    move-result-object v0
+    if-eqz v0, :bmod_group_style_done
 
-    invoke-virtual {v0}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
-
-    move-result-object v0
-
-    iget v0, v0, Landroid/content/res/Configuration;->uiMode:I
-
-    and-int/lit8 v0, v0, 0x30
-
-    const/16 v1, 0x20
-
-    const/4 v2, 0x0
-
-    if-ne v0, v1, :bmod_group_glass_light
-
-    const/4 v2, 0x1
-
-    :bmod_group_glass_light
-    invoke-virtual {p0}, Landroid/view/View;->getResources()Landroid/content/res/Resources;
-
-    move-result-object v0
-
-    invoke-virtual {v0}, Landroid/content/res/Resources;->getDisplayMetrics()Landroid/util/DisplayMetrics;
-
-    move-result-object v0
-
-    iget v0, v0, Landroid/util/DisplayMetrics;->density:F
-
-    const/high16 v1, 0x41b00000
-
-    mul-float/2addr v1, v0
-
-    invoke-static {p0}, Lbmod/Pill;->groupSurface(Landroid/view/View;)V
+    invoke-static {v0}, Lbmod/Pill;->groupSurface(Landroid/view/View;)V
 
     const/4 v1, 0x1
 
-    invoke-virtual {p0, v1}, Landroid/view/View;->setClipToOutline(Z)V
+    invoke-virtual {v0, v1}, Landroid/view/View;->setClipToOutline(Z)V
 
-    const/4 v0, 0x0
-
-    invoke-virtual {p0, v0}, Landroid/view/ViewGroup;->setClipChildren(Z)V
-
-    invoke-virtual {p0, v0}, Landroid/view/ViewGroup;->setClipToPadding(Z)V
-
-    iget-object v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->y:Landroid/view/ViewGroup;
-
-    if-eqz v1, :bmod_group_no_main_clip
-
-    invoke-virtual {v1, v0}, Landroid/view/ViewGroup;->setClipChildren(Z)V
-
-    invoke-virtual {v1, v0}, Landroid/view/ViewGroup;->setClipToPadding(Z)V
-
-    :bmod_group_no_main_clip
-    iget-object v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->z:Landroid/view/ViewGroup;
-
-    if-eqz v1, :bmod_group_no_strip_clip
-
-    invoke-virtual {v1, v0}, Landroid/view/ViewGroup;->setClipChildren(Z)V
-
-    invoke-virtual {v1, v0}, Landroid/view/ViewGroup;->setClipToPadding(Z)V
-
-    :bmod_group_no_strip_clip
+    :bmod_group_style_done
     return-void
 .end method
 
-.method public final bmodPositionAboveBottom()V
-    .locals 8
+
+.method public final animateWithPill(Z)V
+    .locals 4
 
     iget-boolean v0, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodGroupHidden:Z
 
-    if-nez v0, :bmod_position_done
+    if-eqz p1, :bmod_group_check_show
 
-    invoke-virtual {p0}, Landroid/view/View;->getRootView()Landroid/view/View;
+    if-nez v0, :bmod_group_animate_done
 
-    move-result-object v0
+    goto :bmod_group_animate_change
 
-    const v1, 0x7f01024b
+    :bmod_group_check_show
+    if-eqz v0, :bmod_group_animate_done
 
-    invoke-virtual {v0, v1}, Landroid/view/View;->findViewById(I)Landroid/view/View;
+    :bmod_group_animate_change
+    iget-object v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->z:Landroid/view/ViewGroup;
 
-    move-result-object v1
+    if-eqz v1, :bmod_group_animate_done
 
-    if-eqz v1, :bmod_position_done
+    if-eqz p1, :bmod_group_animate_show
 
-    invoke-virtual {v1}, Landroid/view/View;->getHeight()I
+    const/4 v0, 0x1
 
-    move-result v2
+    iput-boolean v0, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodGroupHidden:Z
 
-    if-lez v2, :bmod_position_done
+    const/4 v0, 0x0
 
-    invoke-virtual {p0}, Landroid/view/View;->getHeight()I
+    invoke-virtual {p0, v0}, Landroid/view/View;->setClickable(Z)V
+
+    invoke-virtual {v1, v0}, Landroid/view/View;->setClickable(Z)V
+
+    invoke-virtual {v1}, Landroid/view/View;->animate()Landroid/view/ViewPropertyAnimator;
+
+    move-result-object v2
+
+    invoke-virtual {v2}, Landroid/view/ViewPropertyAnimator;->cancel()V
+
+    invoke-virtual {v1}, Landroid/view/View;->animate()Landroid/view/ViewPropertyAnimator;
+
+    move-result-object v2
+
+    invoke-static {}, Lbmod/Pill;->groupHideDistance()F
 
     move-result v3
 
-    if-lez v3, :bmod_position_done
+    invoke-virtual {v2, v3}, Landroid/view/ViewPropertyAnimator;->translationY(F)Landroid/view/ViewPropertyAnimator;
 
-    const/4 v4, 0x2
+    move-result-object v2
 
-    new-array v4, v4, [I
+    const/4 v3, 0x0
 
-    invoke-virtual {p0, v4}, Landroid/view/View;->getLocationInWindow([I)V
+    invoke-virtual {v2, v3}, Landroid/view/ViewPropertyAnimator;->alpha(F)Landroid/view/ViewPropertyAnimator;
 
-    const/4 v5, 0x1
+    move-result-object v2
 
-    aget v6, v4, v5
+    const-wide/16 v0, 0x8c
 
-    add-int/2addr v6, v3
+    invoke-virtual {v2, v0, v1}, Landroid/view/ViewPropertyAnimator;->setDuration(J)Landroid/view/ViewPropertyAnimator;
 
-    invoke-virtual {v1, v4}, Landroid/view/View;->getLocationInWindow([I)V
+    move-result-object v2
 
-    aget v7, v4, v5
+    sget-object v0, Lbmod/Pill;->EASE:Landroid/animation/TimeInterpolator;
 
-    sub-int/2addr v7, v6
+    invoke-virtual {v2, v0}, Landroid/view/ViewPropertyAnimator;->setInterpolator(Landroid/animation/TimeInterpolator;)Landroid/view/ViewPropertyAnimator;
 
-    invoke-virtual {p0}, Landroid/view/View;->getResources()Landroid/content/res/Resources;
+    move-result-object v2
 
-    move-result-object v0
-
-    invoke-virtual {v0}, Landroid/content/res/Resources;->getDisplayMetrics()Landroid/util/DisplayMetrics;
-
-    move-result-object v0
-
-    iget v0, v0, Landroid/util/DisplayMetrics;->density:F
-
-    const/high16 v2, 0x41000000
-
-    mul-float/2addr v2, v0
-
-    float-to-int v2, v2
-
-    sub-int/2addr v7, v2
-
-    int-to-float v7, v7
-
-    invoke-virtual {p0}, Landroid/view/View;->getTranslationY()F
-
-    move-result v0
-
-    add-float/2addr v7, v0
-
-    invoke-virtual {p0, v7}, Landroid/view/View;->setTranslationY(F)V
-
-    invoke-virtual {p0}, Landroid/view/View;->getParent()Landroid/view/ViewParent;
-
-    move-result-object v0
-
-    :bmod_clip_parent_loop
-    instance-of v1, v0, Landroid/view/ViewGroup;
-
-    if-eqz v1, :bmod_clip_parent_done
-
-    check-cast v0, Landroid/view/ViewGroup;
-
-    const/4 v1, 0x0
-
-    invoke-virtual {v0, v1}, Landroid/view/ViewGroup;->setClipChildren(Z)V
-
-    invoke-virtual {v0, v1}, Landroid/view/ViewGroup;->setClipToPadding(Z)V
-
-    invoke-virtual {v0}, Landroid/view/View;->getParent()Landroid/view/ViewParent;
-
-    move-result-object v0
-
-    if-eqz v0, :bmod_clip_parent_done
-
-    goto :bmod_clip_parent_loop
-
-    :bmod_clip_parent_done
-    invoke-virtual {p0}, Landroid/view/View;->bringToFront()V
-
-    # The toolbar itself uses the same 4dp elevation as the address pill.
-    const/high16 v0, 0x40800000
-
-    invoke-static {v0}, Lbmod/Pill;->dp(F)I
-
-    move-result v0
-
-    int-to-float v0, v0
-
-    invoke-virtual {p0, v0}, Landroid/view/View;->setElevation(F)V
-
-    invoke-virtual {p0}, Landroid/view/View;->getTranslationY()F
-
-    move-result v0
-
-    iput v0, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodBaseTranslationY:F
-
-    const/4 v0, 0x1
-
-    iput-boolean v0, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodPositioned:Z
-
-    :bmod_position_done
-    return-void
-.end method
-
-.method public final animateWithPill(Z)V
-    .locals 3
-
-    iget-boolean v0, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodGroupHidden:Z
-
-    if-eqz p1, :bmod_check_toolbar_show
-
-    if-nez v0, :bmod_animate_already_state
-
-    goto :bmod_animate_check_position
-
-    :bmod_check_toolbar_show
-    if-eqz v0, :bmod_animate_already_state
-
-    :bmod_animate_check_position
-    iget-boolean v0, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodPositioned:Z
-
-    if-nez v0, :bmod_animate_ready
-
-    invoke-virtual {p0}, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodPositionAboveBottom()V
-
-    :bmod_animate_ready
-    if-eqz p1, :bmod_animate_show
-
-    const/4 v0, 0x1
-
-    iput-boolean v0, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodGroupHidden:Z
-
-    const/4 v0, 0x0
-
-    invoke-virtual {p0, v0}, Landroid/view/View;->setClickable(Z)V
-
-    invoke-virtual {p0}, Landroid/view/View;->animate()Landroid/view/ViewPropertyAnimator;
-
-    move-result-object v0
-
-    invoke-virtual {v0}, Landroid/view/ViewPropertyAnimator;->cancel()V
-
-    invoke-virtual {p0}, Landroid/view/View;->animate()Landroid/view/ViewPropertyAnimator;
-
-    move-result-object v0
-
-    iget v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodBaseTranslationY:F
-
-    invoke-static {}, Lbmod/Pill;->hideDist()F
-
-    move-result v2
-
-    add-float/2addr v1, v2
-
-    invoke-virtual {v0, v1}, Landroid/view/ViewPropertyAnimator;->translationY(F)Landroid/view/ViewPropertyAnimator;
-
-    move-result-object v0
-
-    const/4 v1, 0x0
-
-    invoke-virtual {v0, v1}, Landroid/view/ViewPropertyAnimator;->alpha(F)Landroid/view/ViewPropertyAnimator;
-
-    move-result-object v0
-
-    const-wide/16 v1, 0x8c
-
-    invoke-virtual {v0, v1, v2}, Landroid/view/ViewPropertyAnimator;->setDuration(J)Landroid/view/ViewPropertyAnimator;
-
-    move-result-object v0
-
-    sget-object v1, Lbmod/Pill;->EASE:Landroid/animation/TimeInterpolator;
-
-    invoke-virtual {v0, v1}, Landroid/view/ViewPropertyAnimator;->setInterpolator(Landroid/animation/TimeInterpolator;)Landroid/view/ViewPropertyAnimator;
-
-    move-result-object v0
-
-    invoke-virtual {v0}, Landroid/view/ViewPropertyAnimator;->start()V
+    invoke-virtual {v2}, Landroid/view/ViewPropertyAnimator;->start()V
 
     return-void
 
-    :bmod_animate_show
+    :bmod_group_animate_show
     const/4 v0, 0x0
 
     iput-boolean v0, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodGroupHidden:Z
 
-    invoke-virtual {p0, v0}, Landroid/view/View;->setVisibility(I)V
+    invoke-virtual {v1, v0}, Landroid/view/View;->setVisibility(I)V
 
-    const/4 v1, 0x0
-
-    invoke-virtual {p0, v1}, Landroid/view/View;->setAlpha(F)V
+    invoke-virtual {v1, v0}, Landroid/view/View;->setAlpha(F)V
 
     const/4 v0, 0x1
 
     invoke-virtual {p0, v0}, Landroid/view/View;->setClickable(Z)V
 
-    invoke-virtual {p0}, Landroid/view/View;->animate()Landroid/view/ViewPropertyAnimator;
+    invoke-virtual {v1, v0}, Landroid/view/View;->setClickable(Z)V
 
-    move-result-object v0
+    invoke-virtual {v1}, Landroid/view/View;->animate()Landroid/view/ViewPropertyAnimator;
 
-    invoke-virtual {v0}, Landroid/view/ViewPropertyAnimator;->cancel()V
+    move-result-object v2
 
-    invoke-virtual {p0}, Landroid/view/View;->animate()Landroid/view/ViewPropertyAnimator;
+    invoke-virtual {v2}, Landroid/view/ViewPropertyAnimator;->cancel()V
 
-    move-result-object v0
+    invoke-virtual {v1}, Landroid/view/View;->animate()Landroid/view/ViewPropertyAnimator;
 
-    iget v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodBaseTranslationY:F
+    move-result-object v2
 
-    invoke-virtual {v0, v1}, Landroid/view/ViewPropertyAnimator;->translationY(F)Landroid/view/ViewPropertyAnimator;
+    const/4 v3, 0x0
 
-    move-result-object v0
+    invoke-virtual {v2, v3}, Landroid/view/ViewPropertyAnimator;->translationY(F)Landroid/view/ViewPropertyAnimator;
 
-    const/high16 v1, 0x3f800000
+    move-result-object v2
 
-    invoke-virtual {v0, v1}, Landroid/view/ViewPropertyAnimator;->alpha(F)Landroid/view/ViewPropertyAnimator;
+    const/high16 v3, 0x3f800000
 
-    move-result-object v0
+    invoke-virtual {v2, v3}, Landroid/view/ViewPropertyAnimator;->alpha(F)Landroid/view/ViewPropertyAnimator;
 
-    const-wide/16 v1, 0x8c
+    move-result-object v2
 
-    invoke-virtual {v0, v1, v2}, Landroid/view/ViewPropertyAnimator;->setDuration(J)Landroid/view/ViewPropertyAnimator;
+    const-wide/16 v0, 0x8c
 
-    move-result-object v0
+    invoke-virtual {v2, v0, v1}, Landroid/view/ViewPropertyAnimator;->setDuration(J)Landroid/view/ViewPropertyAnimator;
 
-    sget-object v1, Lbmod/Pill;->EASE:Landroid/animation/TimeInterpolator;
+    move-result-object v2
 
-    invoke-virtual {v0, v1}, Landroid/view/ViewPropertyAnimator;->setInterpolator(Landroid/animation/TimeInterpolator;)Landroid/view/ViewPropertyAnimator;
+    sget-object v0, Lbmod/Pill;->EASE:Landroid/animation/TimeInterpolator;
 
-    move-result-object v0
+    invoke-virtual {v2, v0}, Landroid/view/ViewPropertyAnimator;->setInterpolator(Landroid/animation/TimeInterpolator;)Landroid/view/ViewPropertyAnimator;
 
-    invoke-virtual {v0}, Landroid/view/ViewPropertyAnimator;->start()V
+    move-result-object v2
+
+    invoke-virtual {v2}, Landroid/view/ViewPropertyAnimator;->start()V
 
     return-void
 
-    :bmod_animate_already_state
+    :bmod_group_animate_done
     return-void
 .end method
 """
@@ -864,6 +644,41 @@ if ".field public static sGroupToolbar:Ljava/lang/ref/WeakReference;" not in pil
         1,
     )
 group_helper = """
+.method public static groupIsScrollHidden()Z
+    .locals 1
+
+    sget-boolean v0, Lbmod/Pill;->sScrollHidden:Z
+
+    return v0
+.end method
+
+
+.method public static groupHideDistance()F
+    .locals 1
+
+    sget-object v0, Lbmod/Pill;->sRow:Landroid/widget/LinearLayout;
+
+    if-eqz v0, :bmod_group_distance_fallback
+
+    invoke-static {}, Lbmod/Pill;->hideDist()F
+
+    move-result v0
+
+    return v0
+
+    :bmod_group_distance_fallback
+    const/high16 v0, 0x428c0000
+
+    invoke-static {v0}, Lbmod/Pill;->dp(F)I
+
+    move-result v0
+
+    int-to-float v0, v0
+
+    return v0
+.end method
+
+
 .method static groupToolbar(Z)V
     .locals 1
 
@@ -1116,35 +931,49 @@ if "Lbmod/Pill;->groupSurface(Landroid/view/View;)V" not in pill_text:
 pill_smali.write_text(pill_text, encoding="utf-8")
 
 group_check = group_toolbar_smali.read_text(encoding="utf-8")
-if "bmodPositionAboveBottom()V" not in group_check or "getLocationInWindow([I)V" not in group_check:
-    raise SystemExit("Group strip is not aligned above the live BottomContainer")
-if "const v1, 0x7f010fc9" in group_check or "const/high16 v0, 0x40800000" not in group_check:
-    raise SystemExit("Only the TabGroupUiToolbarView may be elevated; parent container elevation must stay untouched")
-if "animateWithPill(Z)V" not in group_check or "->hideDist()F" not in group_check:
-    raise SystemExit("Group strip does not share the omnibox hide distance")
+if ".method public final bmodPositionAboveBottom()V" in group_check or "getLocationInWindow([I)V" in group_check:
+    raise SystemExit("The full-screen group toolbar must not be manually translated")
+if "bringToFront()V" in group_check or "setElevation(F)V" in group_check:
+    raise SystemExit("The group toolbar root must not be raised above the address bar")
+if "Lbmod/Pill;->sScrollHidden:Z" in group_check:
+    raise SystemExit("TabGroupUiToolbarView must not access Pill's private scroll field")
+if "Lbmod/Pill;->groupIsScrollHidden()Z" not in group_check:
+    raise SystemExit("Group toolbar does not use the safe public scroll-state bridge")
+style_method_check = group_check.split(".method public final bmodApplyPillGlass()V", 1)
+if len(style_method_check) != 2:
+    raise SystemExit("Visible group toolbar style method is missing")
+style_body_check = style_method_check[1].split(".end method", 1)[0]
+if "->z:Landroid/view/ViewGroup;" not in style_body_check or "invoke-static {v0}, Lbmod/Pill;->groupSurface(Landroid/view/View;)V" not in style_body_check:
+    raise SystemExit("Address-pill surface is not applied to the visible main-content row")
+animate_check = group_check.split(".method public final animateWithPill(Z)V", 1)
+if len(animate_check) != 2 or "groupHideDistance()F" not in animate_check[1].split(".end method", 1)[0]:
+    raise SystemExit("Group toolbar does not use the address-pill hide distance")
 pill_check = pill_smali.read_text(encoding="utf-8")
-if pill_check.count("invoke-static {v3}, Lbmod/Pill;->groupToolbar(Z)V") != 2:
-    raise SystemExit("Pill hide and show transitions are not both linked to the group strip")
+if ".method public static groupIsScrollHidden()Z" not in pill_check or ".method public static groupHideDistance()F" not in pill_check:
+    raise SystemExit("Public group-toolbar state/distance bridges are missing")
+if "Lbmod/Pill;->groupToolbarStyle()V" not in pill_check:
+    raise SystemExit("Group-toolbar style is not refreshed after theme changes")
+theme_check = pill_check.split(".method static theme()V", 1)
+if len(theme_check) != 2 or "Lbmod/Pill;->groupToolbarStyle()V" not in theme_check[1].split(".end method", 1)[0]:
+    raise SystemExit("Pill.theme does not reapply the address-pill surface to the group toolbar")
 for transition in ("hideByScroll()V", "showByScroll()V"):
     method_parts = pill_check.split(".method static " + transition, 1)
     if len(method_parts) != 2 or "Lbmod/Pill;->groupToolbar(Z)V" not in method_parts[1].split(".end method", 1)[0]:
-        raise SystemExit("Group toolbar is not driven by the bottom-controls " + transition + " transition")
+        raise SystemExit("Group toolbar is not driven by bottom-controls " + transition)
 scroll_method_check = pill_check.split(".method public static onScroll(FF)V", 1)
 if len(scroll_method_check) != 2:
     raise SystemExit("Pill.onScroll was not found")
 scroll_method_body = scroll_method_check[1].split(".end method", 1)[0]
 if "Lbmod/Pill;->pageScrollY()I" not in scroll_method_body or "Lbmod/Pill;->hideByScroll()V" not in scroll_method_body or "Lbmod/Pill;->showByScroll()V" not in scroll_method_body:
-    raise SystemExit("Real page-scroll state is not connected to the shared hide/show transitions")
-if ".method public static groupSurface(Landroid/view/View;)V" not in pill_check or "Lbmod/Pill;->groupSurface(Landroid/view/View;)V" not in group_check:
-    raise SystemExit("Exact address-pill surface recipe is not applied to the group toolbar")
-if "Lbmod/Pill;->groupToolbarStyle()V" not in pill_check:
-    raise SystemExit("Group-toolbar style is not refreshed after theme changes")
-theme_check = pill_check.split(".method static theme()V", 1)
-if len(theme_check) != 2 or "Lbmod/Pill;->groupToolbarStyle()V" not in theme_check[1].split(".end method", 1)[0]:
-    raise SystemExit("Pill.theme does not reapply the exact address-pill style to the group toolbar")
+    raise SystemExit("Real page-scroll state is not connected to shared hide/show transitions")
+if ".method public static groupSurface(Landroid/view/View;)V" not in pill_check:
+    raise SystemExit("Exact address-pill surface method is missing")
+
 favicon_check = favicon_layout.read_text(encoding="utf-8")
-if 'n0:scaleType="centerInside"' not in favicon_check or 'n0:clipToOutline="true"' in favicon_check:
-    raise SystemExit("Favicon is stretched or clipped to an oval")
+if ('n0:scaleType="centerInside"' not in favicon_check
+        or 'n0:background="@drawable/bmod_favicon_circle_clip"' not in favicon_check
+        or 'n0:clipToOutline="true"' not in favicon_check):
+    raise SystemExit("Favicon must use CENTER_INSIDE and a circular outline clip")
 
 # Keep the stock 24dp close glyph at its intrinsic size, centered in the
 # original 48dp circular hit target. The previous centerInside + 15dp padding
@@ -1165,9 +994,10 @@ action_fixed = action_fixed.replace(
     'n1:id="@id/action_button" n1:scaleType="center" n1:padding="0.0dp" n1:cropToPadding="false"',
     1,
 )
-if action_fixed == action_view:
-    raise SystemExit(f"{card}: close-button geometry was not changed")
-card.write_text(card_data.replace(action_view, action_fixed, 1), encoding="utf-8")
+if action_fixed != action_view:
+    card.write_text(card_data.replace(action_view, action_fixed, 1), encoding="utf-8")
+elif 'n1:scaleType="center"' not in action_view or 'n1:padding="0.0dp"' not in action_view:
+    raise SystemExit(f"{card}: close-button geometry is neither stock nor the verified centered form")
 
 # Expose the already implemented original/alternate launcher-icon picker in
 # the browser settings under a dedicated "Настройки мода" category.
@@ -1195,35 +1025,20 @@ elif 'android:title="Иконка приложения"' not in settings_data:
     raise SystemExit("bmod_icon key exists in settings XML but its expected title is missing")
 
 
-# Tabs.stack() was forcing reverseLayout=true. Disable only the mutable
-# reverse-layout field; LinearLayoutManager.w is final and must never be written.
-stack = TABS.read_text(encoding="utf-8")
-old_flags = (
-    '    iget-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->v:Z\n\n'
-    '    if-nez v1, :cond_0\n\n'
-    '    const/4 v1, 0x1\n\n'
-    '    iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->v:Z\n\n'
-    '    :cond_0'
-)
-new_flags = (
-    '    iget-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->v:Z\\n\\n'
-    '    if-nez v1, :cond_0\\n\\n'
-    '    const/4 v1, 0x1\\n\\n'
-    '    iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->v:Z\\n\\n'
-    '    :cond_0'
-)
-if old_flags in stack:
-    TABS.write_text(stack.replace(old_flags, new_flags, 1), encoding="utf-8")
-elif 'iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->v:Z' in stack:
-    pass
-else:
-    raise SystemExit("Could not locate LinearLayoutManager reverse/stack-from-end flags in Tabs.stack")
+# Leave Chromium's native LinearLayoutManager reverseLayout and stackFromEnd
+# behavior untouched. Grid span count is verified independently below.
 
 # Structural guards: header precedes the grid; RecyclerView is below it;
 # phone layout has two columns; reverse-layout is disabled without touching final fields.
 check = dialog.read_text(encoding="utf-8")
-if 'n0:background="@drawable/bmod_group_bar_bg"' not in check or 'n0:translationY="-32.0dp"' not in check:
-    raise SystemExit("Expanded tab-grid dialog panel background/top offset is missing")
+dialog_root_tag = re.search(r'<org\.chromium\.chrome\.browser\.tasks\.tab_management\.TabGridDialogView\b[^>]*>', check)
+panel_tag_check = re.search(r'<RelativeLayout(?=[^>]*n0:id="@id/dialog_container_view")[^>]*>', check)
+if (not dialog_root_tag or 'n0:translationY=' in dialog_root_tag.group(0)
+        or 'n0:elevation=' in dialog_root_tag.group(0)):
+    raise SystemExit("Expanded tab-grid host must keep stock position and elevation")
+if (not panel_tag_check or 'n0:background="@drawable/bmod_group_bar_bg"' not in panel_tag_check.group(0)
+        or 'n0:layout_marginBottom="40.0dp"' not in panel_tag_check.group(0)):
+    raise SystemExit("Expanded tab-grid shared glass panel or its bottom inset is missing")
 
 dialog_smali_check = dialog_smali.read_text(encoding="utf-8")
 if 'bmodApplyPanelStyle()V' not in dialog_smali_check or 'Lbmod/Pill;->glass(Landroid/view/View;ZF)V' in dialog_smali_check:
@@ -1234,8 +1049,8 @@ if check.index(toolbar) >= check.index(grid) or 'n0:layout_below="@id/tab_grid_d
     raise SystemExit("Expanded group grid is not positioned below its toolbar")
 
 card_check = card.read_text(encoding="utf-8")
-if 'n1:id="@id/action_button" n1:scaleType="center" n1:padding="0.0dp" n1:cropToPadding="false"' not in card_check:
-    raise SystemExit("Close button hit target was unexpectedly changed")
+if 'n1:id="@id/action_button" n1:scaleType="center" n1:padding="0.0dp"' not in card_check:
+    raise SystemExit("Stock close glyph is not centered in its original hit target")
 tab_grid_check = tab_grid.read_text(encoding="utf-8")
 close_action_check = tab_grid_check.split(".method public final s()V", 1)
 if len(close_action_check) != 2 or "const v5, 0x7f090563" not in close_action_check[1].split(".end method", 1)[0]:
@@ -1250,9 +1065,7 @@ if len(method) != 2 or "const/4 v3, 0x2" not in method[1].split(".end method", 1
     raise SystemExit("Could not verify the two-column phone grid configuration")
 
 stack_method = TABS.read_text(encoding="utf-8").split(".method public static stack(", 1)[1].split(".end method", 1)[0]
-if "iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->v:Z" not in stack_method:
-    raise SystemExit("RecyclerView reverse-layout flag was not disabled")
-if "iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->w:Z" in stack_method:
-    raise SystemExit("Refusing to write final stack-from-end field LinearLayoutManager.w")
+if r"\n" in stack_method:
+    raise SystemExit("Tabs.stack contains literal escaped newlines")
 
-print("Expanded group: sScrollHidden access fixed; removed dialog translation/margin overrides; restored stock reverse-layout handling; translucent panel and stock close glyph retained; launcher icon picker retained.")
+print("Expanded group: native tab layout retained; dialog host geometry restored; rounded shared panel retained; visible group bar uses address-pill surface and scroll animation; stock theme-aware X retained; circular favicons and launcher icon setting added.")
