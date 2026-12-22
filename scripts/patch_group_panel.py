@@ -978,6 +978,7 @@ if ('n0:scaleType="centerInside"' not in favicon_check
 # Keep the stock 24dp close glyph at its intrinsic size, centered in the
 # original 48dp circular hit target. The previous centerInside + 15dp padding
 # squeezed the drawable into an 18dp content box and did not fix alignment.
+tab_grid = Path("work/dec/smali_classes5/org/chromium/chrome/browser/tasks/tab_management/TabGridView.smali")
 card = LAYOUT / "APKTOOL_RENAMED_0x7f0e049a.xml"
 card_data = card.read_text(encoding="utf-8")
 action_pattern = re.compile(r'<ImageView(?=[^>]*n1:id="@id/action_button")[^>]*/>')
