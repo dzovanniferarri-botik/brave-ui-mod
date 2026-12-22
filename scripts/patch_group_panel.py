@@ -440,9 +440,11 @@ finish_runtime = """    invoke-virtual {p0}, Landroid/view/View;->getResources()
 
     invoke-static {p0}, Lbmod/Pill;->groupSurface(Landroid/view/View;)V
 
-    const/4 v0, 0x1
+    const/4 v1, 0x1
 
-    invoke-virtual {p0, v0}, Landroid/view/View;->setClipToOutline(Z)V
+    invoke-virtual {p0, v1}, Landroid/view/View;->setClipToOutline(Z)V
+
+    const/4 v0, 0x0
 
     invoke-virtual {p0, v0}, Landroid/view/ViewGroup;->setClipChildren(Z)V
 
@@ -537,9 +539,11 @@ position_method = """
 
     invoke-static {p0}, Lbmod/Pill;->groupSurface(Landroid/view/View;)V
 
-    const/4 v0, 0x1
+    const/4 v1, 0x1
 
-    invoke-virtual {p0, v0}, Landroid/view/View;->setClipToOutline(Z)V
+    invoke-virtual {p0, v1}, Landroid/view/View;->setClipToOutline(Z)V
+
+    const/4 v0, 0x0
 
     invoke-virtual {p0, v0}, Landroid/view/ViewGroup;->setClipChildren(Z)V
 
