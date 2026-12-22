@@ -535,7 +535,7 @@ position_method = """
 
     mul-float/2addr v1, v0
 
-    invoke-static {p0, v2, v1}, Lbmod/Pill;->glass(Landroid/view/View;ZF)V
+    invoke-static {p0}, Lbmod/Pill;->groupSurface(Landroid/view/View;)V
 
     const/4 v0, 0x0
 
@@ -832,6 +832,19 @@ group_text = group_text + position_method
 group_toolbar_smali.write_text(group_text, encoding="utf-8")
 
 pill_text = pill_smali.read_text(encoding="utf-8")
+
+theme_start = pill_text.index(".method static theme()V")
+theme_end = pill_text.index(".end method", theme_start)
+theme_body = pill_text[theme_start:theme_end]
+theme_anchor = "    invoke-static {}, Lbmod/Pill;->pillStyle()V"
+if theme_body.count(theme_anchor) != 1:
+    raise SystemExit("Pill.theme pillStyle insertion point changed")
+theme_body = theme_body.replace(
+    theme_anchor,
+    theme_anchor + "\\n\\n    invoke-static {}, Lbmod/Pill;->groupToolbarStyle()V",
+    1,
+)
+pill_text = pill_text[:theme_start] + theme_body + pill_text[theme_end:]
 if ".field public static sGroupToolbar:Ljava/lang/ref/WeakReference;" not in pill_text:
     pill_text = pill_text.replace(
         ".field static sRow:Landroid/widget/LinearLayout;",
@@ -857,6 +870,28 @@ group_helper = """
     invoke-virtual {v0, p0}, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->animateWithPill(Z)V
 
     :bmod_group_dispatch_done
+    return-void
+.end method
+
+
+.method static groupToolbarStyle()V
+    .locals 1
+
+    sget-object v0, Lbmod/Pill;->sGroupToolbar:Ljava/lang/ref/WeakReference;
+
+    if-eqz v0, :bmod_group_style_done
+
+    invoke-virtual {v0}, Ljava/lang/ref/WeakReference;->get()Ljava/lang/Object;
+
+    move-result-object v0
+
+    if-eqz v0, :bmod_group_style_done
+
+    check-cast v0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;
+
+    invoke-virtual {v0}, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodApplyPillGlass()V
+
+    :bmod_group_style_done
     return-void
 .end method
 """
@@ -890,15 +925,55 @@ show_body = show_body.replace(
 )
 pill_text = pill_text[:show_start] + show_body + pill_text[show_end:]
 
-# Do not create a second scroll detector for the group toolbar. The bottom
-# controls already own the canonical hide/show transitions; the group toolbar
-# is dispatched from hideByScroll()/showByScroll() below, so both animations
-# start in the same frame and use the exact same duration/interpolator.
+# Drive the canonical bottom-row hide/show from the real web-page scroll callback.
+# Only call a transition when hidden state changes, so the 140ms animator is not restarted per frame.
 scroll_start = pill_text.index(".method public static onScroll(FF)V")
 scroll_end = pill_text.index(".end method", scroll_start)
 scroll_body = pill_text[scroll_start:scroll_end]
-if "Lbmod/Pill;->groupToolbar(Z)V" in scroll_body:
-    raise SystemExit("Unexpected independent group-toolbar scroll detector in Pill.onScroll")
+if scroll_body.count("    .locals 4") != 1:
+    raise SystemExit("Pill.onScroll register count changed")
+scroll_body = scroll_body.replace("    .locals 4", "    .locals 5", 1)
+scroll_anchor = "    sput v0, Lbmod/Pill;->sLastY:F"
+if scroll_body.count(scroll_anchor) != 1:
+    raise SystemExit("Pill.onScroll last-scroll anchor changed")
+scroll_dispatch = """    sget-boolean v4, Lbmod/Pill;->sManual:Z
+
+    if-nez v4, :bmod_page_scroll_state_done
+
+    invoke-static {}, Lbmod/Pill;->pageScrollY()I
+
+    move-result v4
+
+    const/high16 v1, 0x41000000
+
+    invoke-static {v1}, Lbmod/Pill;->dp(F)I
+
+    move-result v1
+
+    if-le v4, v1, :bmod_page_scroll_show
+
+    sget-boolean v4, Lbmod/Pill;->sScrollHidden:Z
+
+    if-nez v4, :bmod_page_scroll_state_done
+
+    invoke-static {}, Lbmod/Pill;->hideByScroll()V
+
+    goto :bmod_page_scroll_state_done
+
+    :bmod_page_scroll_show
+    sget-boolean v4, Lbmod/Pill;->sScrollHidden:Z
+
+    if-eqz v4, :bmod_page_scroll_state_done
+
+    invoke-static {}, Lbmod/Pill;->showByScroll()V
+
+    :bmod_page_scroll_state_done
+"""
+scroll_body = scroll_body.replace(
+    scroll_anchor,
+    scroll_anchor + "\\n\\n" + scroll_dispatch,
+    1,
+)
 pill_text = pill_text[:scroll_start] + scroll_body + pill_text[scroll_end:]
 
 # Copy the address pill's actual drawable recipe, not the generic glass helper.
@@ -1040,10 +1115,16 @@ for transition in ("hideByScroll()V", "showByScroll()V"):
     method_parts = pill_check.split(".method static " + transition, 1)
     if len(method_parts) != 2 or "Lbmod/Pill;->groupToolbar(Z)V" not in method_parts[1].split(".end method", 1)[0]:
         raise SystemExit("Group toolbar is not driven by the bottom-controls " + transition + " transition")
-if "Lbmod/Pill;->groupToolbar(Z)V" in pill_check.split(".method public static onScroll(FF)V", 1)[1].split(".end method", 1)[0]:
-    raise SystemExit("Independent scroll detector would desynchronize the group toolbar")
-if ".method public static groupSurface(Landroid/view/View;)V" not in pill_check:
-    raise SystemExit("Exact address-bar surface helper is missing")
+scroll_method_check = pill_check.split(".method public static onScroll(FF)V", 1)
+if len(scroll_method_check) != 2:
+    raise SystemExit("Pill.onScroll was not found")
+scroll_method_body = scroll_method_check[1].split(".end method", 1)[0]
+if "Lbmod/Pill;->pageScrollY()I" not in scroll_method_body or "Lbmod/Pill;->hideByScroll()V" not in scroll_method_body or "Lbmod/Pill;->showByScroll()V" not in scroll_method_body:
+    raise SystemExit("Real page-scroll state is not connected to the shared hide/show transitions")
+if ".method public static groupSurface(Landroid/view/View;)V" not in pill_check or "Lbmod/Pill;->groupSurface(Landroid/view/View;)V" not in group_check:
+    raise SystemExit("Exact address-pill surface recipe is not applied to the group toolbar")
+if "Lbmod/Pill;->groupToolbarStyle()V" not in pill_check:
+    raise SystemExit("Group-toolbar style is not refreshed after theme changes")
 favicon_check = favicon_layout.read_text(encoding="utf-8")
 if 'n0:scaleType="centerInside"' not in favicon_check or 'n0:clipToOutline="true"' in favicon_check:
     raise SystemExit("Favicon is stretched or clipped to an oval")
