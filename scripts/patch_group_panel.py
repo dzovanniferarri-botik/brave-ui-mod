@@ -438,7 +438,7 @@ finish_runtime = """    invoke-virtual {p0}, Landroid/view/View;->getResources()
 
     mul-float/2addr v3, v0
 
-    invoke-static {p0, v2, v3}, Lbmod/Pill;->glass(Landroid/view/View;ZF)V
+    invoke-static {p0}, Lbmod/Pill;->groupSurface(Landroid/view/View;)V
 
     const/4 v0, 0x0
 
@@ -890,57 +890,142 @@ show_body = show_body.replace(
 )
 pill_text = pill_text[:show_start] + show_body + pill_text[show_end:]
 
-# The previous wiring only listened to manual drag gestures. The page-scroll
-# callback must also update the group toolbar using the same top threshold as
-# the omnibox. Hide below 8dp, restore at the top; ignore manual/drag mode.
+# Do not create a second scroll detector for the group toolbar. The bottom
+# controls already own the canonical hide/show transitions; the group toolbar
+# is dispatched from hideByScroll()/showByScroll() below, so both animations
+# start in the same frame and use the exact same duration/interpolator.
 scroll_start = pill_text.index(".method public static onScroll(FF)V")
 scroll_end = pill_text.index(".end method", scroll_start)
 scroll_body = pill_text[scroll_start:scroll_end]
-scroll_state_anchor = "    sput v0, Lbmod/Pill;->sLastY:F"
-if scroll_body.count(scroll_state_anchor) != 1:
-    raise SystemExit("Pill.onScroll state update changed")
-scroll_dispatch = """    invoke-static {}, Lbmod/Pill;->pageScrollY()I
-
-    move-result v1
-
-    const/high16 v2, 0x41000000
-
-    invoke-static {v2}, Lbmod/Pill;->dp(F)I
-
-    move-result v2
-
-    if-ltz v1, :bmod_scroll_toolbar_show
-
-    if-gt v1, v2, :bmod_scroll_toolbar_hide
-
-    :bmod_scroll_toolbar_show
-    sget-boolean v1, Lbmod/Pill;->sManual:Z
-
-    if-nez v1, :bmod_scroll_toolbar_done
-
-    const/4 v1, 0x0
-
-    invoke-static {v1}, Lbmod/Pill;->groupToolbar(Z)V
-
-    goto :bmod_scroll_toolbar_done
-
-    :bmod_scroll_toolbar_hide
-    sget-boolean v1, Lbmod/Pill;->sManual:Z
-
-    if-nez v1, :bmod_scroll_toolbar_done
-
-    const/4 v1, 0x1
-
-    invoke-static {v1}, Lbmod/Pill;->groupToolbar(Z)V
-
-    :bmod_scroll_toolbar_done
-"""
-scroll_body = scroll_body.replace(
-    scroll_state_anchor,
-    scroll_state_anchor + "\n\n" + scroll_dispatch,
-    1,
-)
+if "Lbmod/Pill;->groupToolbar(Z)V" in scroll_body:
+    raise SystemExit("Unexpected independent group-toolbar scroll detector in Pill.onScroll")
 pill_text = pill_text[:scroll_start] + scroll_body + pill_text[scroll_end:]
+
+# Copy the address pill's actual drawable recipe, not the generic glass helper.
+# This keeps the same theme/incognito fill, 22dp radius, stroke width/color,
+# elevation and outline as sPillBox.
+group_surface_method = """
+.method public static groupSurface(Landroid/view/View;)V
+    .locals 5
+
+    new-instance v1, Landroid/graphics/drawable/GradientDrawable;
+
+    invoke-direct {v1}, Landroid/graphics/drawable/GradientDrawable;-><init>()V
+
+    sget-boolean v2, Lbmod/Pill;->sIncog:Z
+
+    if-eqz v2, :bmod_group_surface_regular
+
+    const v0, -0xaf3f3f0
+
+    goto :bmod_group_surface_fill
+
+    :bmod_group_surface_regular
+    sget v2, Lbmod/Pill;->sNight:I
+
+    const/4 v3, 0x1
+
+    if-ne v2, v3, :bmod_group_surface_day
+
+    const v0, -0xdd9d9d8
+
+    goto :bmod_group_surface_fill
+
+    :bmod_group_surface_day
+    const v0, -0xa000001
+
+    :bmod_group_surface_fill
+    invoke-virtual {v1, v0}, Landroid/graphics/drawable/GradientDrawable;->setColor(I)V
+
+    const/high16 v0, 0x41b00000
+
+    invoke-static {v0}, Lbmod/Pill;->dp(F)I
+
+    move-result v0
+
+    int-to-float v0, v0
+
+    invoke-virtual {v1, v0}, Landroid/graphics/drawable/GradientDrawable;->setCornerRadius(F)V
+
+    sget-boolean v0, Lbmod/Pill;->sIncog:Z
+
+    if-eqz v0, :bmod_group_surface_regular_stroke
+
+    const v0, 0x3f99999a
+
+    invoke-static {v0}, Lbmod/Pill;->dp(F)I
+
+    move-result v0
+
+    const/4 v2, 0x2
+
+    invoke-static {v2, v0}, Ljava/lang/Math;->max(II)I
+
+    move-result v0
+
+    const v2, -0x73000001
+
+    invoke-virtual {v1, v0, v2}, Landroid/graphics/drawable/GradientDrawable;->setStroke(II)V
+
+    goto :bmod_group_surface_apply
+
+    :bmod_group_surface_regular_stroke
+    const/high16 v0, 0x3f800000
+
+    invoke-static {v0}, Lbmod/Pill;->dp(F)I
+
+    move-result v0
+
+    mul-int/lit8 v0, v0, 0x3
+
+    div-int/lit8 v0, v0, 0x4
+
+    const/4 v2, 0x1
+
+    invoke-static {v2, v0}, Ljava/lang/Math;->max(II)I
+
+    move-result v0
+
+    sget v2, Lbmod/Pill;->sNight:I
+
+    const/4 v3, 0x1
+
+    if-ne v2, v3, :bmod_group_surface_day_stroke
+
+    const v2, 0x33ffffff
+
+    goto :bmod_group_surface_set_stroke
+
+    :bmod_group_surface_day_stroke
+    const/high16 v2, 0x38000000
+
+    :bmod_group_surface_set_stroke
+    invoke-virtual {v1, v0, v2}, Landroid/graphics/drawable/GradientDrawable;->setStroke(II)V
+
+    :bmod_group_surface_apply
+    invoke-virtual {p0, v1}, Landroid/view/View;->setBackground(Landroid/graphics/drawable/Drawable;)V
+
+    const/high16 v0, 0x40800000
+
+    invoke-static {v0}, Lbmod/Pill;->dp(F)I
+
+    move-result v0
+
+    int-to-float v0, v0
+
+    invoke-virtual {p0, v0}, Landroid/view/View;->setElevation(F)V
+
+    sget-object v0, Landroid/view/ViewOutlineProvider;->BACKGROUND:Landroid/view/ViewOutlineProvider;
+
+    invoke-virtual {p0, v0}, Landroid/view/View;->setOutlineProvider(Landroid/view/ViewOutlineProvider;)V
+
+    return-void
+.end method
+
+"""
+if "Lbmod/Pill;->groupSurface(Landroid/view/View;)V" not in pill_text:
+    pill_insert = pill_text.index(".method public static glass(")
+    pill_text = pill_text[:pill_insert] + group_surface_method + pill_text[pill_insert:]
 pill_smali.write_text(pill_text, encoding="utf-8")
 
 group_check = group_toolbar_smali.read_text(encoding="utf-8")
@@ -951,9 +1036,14 @@ if "animateWithPill(Z)V" not in group_check or "->hideDist()F" not in group_chec
 pill_check = pill_smali.read_text(encoding="utf-8")
 if pill_check.count("invoke-static {v3}, Lbmod/Pill;->groupToolbar(Z)V") != 2:
     raise SystemExit("Pill hide and show transitions are not both linked to the group strip")
-scroll_method_check = pill_check.split(".method public static onScroll(FF)V", 1)
-if len(scroll_method_check) != 2 or "Lbmod/Pill;->pageScrollY()I" not in scroll_method_check[1].split(".end method", 1)[0] or "Lbmod/Pill;->groupToolbar(Z)V" not in scroll_method_check[1].split(".end method", 1)[0]:
-    raise SystemExit("Real page-scroll state is not connected to the group toolbar")
+for transition in ("hideByScroll()V", "showByScroll()V"):
+    method_parts = pill_check.split(".method static " + transition, 1)
+    if len(method_parts) != 2 or "Lbmod/Pill;->groupToolbar(Z)V" not in method_parts[1].split(".end method", 1)[0]:
+        raise SystemExit("Group toolbar is not driven by the bottom-controls " + transition + " transition")
+if "Lbmod/Pill;->groupToolbar(Z)V" in pill_check.split(".method public static onScroll(FF)V", 1)[1].split(".end method", 1)[0]:
+    raise SystemExit("Independent scroll detector would desynchronize the group toolbar")
+if ".method public static groupSurface(Landroid/view/View;)V" not in pill_check:
+    raise SystemExit("Exact address-bar surface helper is missing")
 favicon_check = favicon_layout.read_text(encoding="utf-8")
 if 'n0:scaleType="centerInside"' not in favicon_check or 'n0:clipToOutline="true"' in favicon_check:
     raise SystemExit("Favicon is stretched or clipped to an oval")
