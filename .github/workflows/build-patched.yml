@@ -88,7 +88,7 @@ jobs:
           mkdir -p out/source-check/mod-icon
           cp work/dec/AndroidManifest.xml out/source-check/mod-icon/AndroidManifest.xml
           cp -r work/dec/res/xml out/source-check/mod-icon/res-xml
-          find work/dec/smali_classes5 work/dec/smali_classes6 -type f -path '*/bmod/*.smali' -print -exec cp --parents {} out/source-check/mod-icon/ \\; || true
+          find work/dec/smali_classes5 work/dec/smali_classes6 -type f -path '*/bmod/*.smali' -print -exec cp --parents {} out/source-check/mod-icon/ + || true
           cp work/dec/smali_classes6/bmod/Tabs.smali out/source-check/smali/Tabs.smali
           cp work/dec/smali_classes5/org/chromium/chrome/browser/tasks/tab_management/TabListRecyclerView.smali out/source-check/smali/TabListRecyclerView.smali
           cp work/dec/smali_classes5/org/chromium/chrome/browser/tasks/tab_management/TabGridDialogView.smali out/source-check/smali/
