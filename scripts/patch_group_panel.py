@@ -440,7 +440,7 @@ finish_runtime = """    invoke-virtual {p0}, Landroid/view/View;->getResources()
 
     invoke-static {p0}, Lbmod/Pill;->groupSurface(Landroid/view/View;)V
 
-    const/4 v0, 0x0
+    const/4 v0, 0x1
 
     invoke-virtual {p0, v0}, Landroid/view/View;->setClipToOutline(Z)V
 
@@ -537,7 +537,7 @@ position_method = """
 
     invoke-static {p0}, Lbmod/Pill;->groupSurface(Landroid/view/View;)V
 
-    const/4 v0, 0x0
+    const/4 v0, 0x1
 
     invoke-virtual {p0, v0}, Landroid/view/View;->setClipToOutline(Z)V
 
@@ -669,9 +669,36 @@ position_method = """
     goto :bmod_clip_parent_loop
 
     :bmod_clip_parent_done
+    # Elevate the actual bottom-strip overlay sibling, not only its nested toolbar.
+    invoke-virtual {p0}, Landroid/view/View;->getRootView()Landroid/view/View;
+
+    move-result-object v0
+
+    const v1, 0x7f010fc9
+
+    invoke-virtual {v0, v1}, Landroid/view/View;->findViewById(I)Landroid/view/View;
+
+    move-result-object v0
+
+    if-eqz v0, :bmod_container_overlay_done
+
+    invoke-virtual {v0}, Landroid/view/View;->bringToFront()V
+
+    const/high16 v1, 0x41c00000
+
+    invoke-static {v1}, Lbmod/Pill;->dp(F)I
+
+    move-result v1
+
+    int-to-float v1, v1
+
+    invoke-virtual {v0, v1}, Landroid/view/View;->setElevation(F)V
+
+    :bmod_container_overlay_done
     invoke-virtual {p0}, Landroid/view/View;->bringToFront()V
 
-    const/high16 v0, 0x41800000
+    # The toolbar itself uses the same 4dp elevation as the address pill.
+    const/high16 v0, 0x40800000
 
     invoke-static {v0}, Lbmod/Pill;->dp(F)I
 
@@ -1106,6 +1133,8 @@ pill_smali.write_text(pill_text, encoding="utf-8")
 group_check = group_toolbar_smali.read_text(encoding="utf-8")
 if "bmodPositionAboveBottom()V" not in group_check or "getLocationInWindow([I)V" not in group_check:
     raise SystemExit("Group strip is not aligned above the live BottomContainer")
+if "const v1, 0x7f010fc9" not in group_check or "setElevation(F)V" not in group_check:
+    raise SystemExit("Outer tab_group_ui_container is not elevated above BottomContainer")
 if "animateWithPill(Z)V" not in group_check or "->hideDist()F" not in group_check:
     raise SystemExit("Group strip does not share the omnibox hide distance")
 pill_check = pill_smali.read_text(encoding="utf-8")
