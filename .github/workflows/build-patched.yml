@@ -121,6 +121,10 @@ jobs:
           cp work/dec/smali_classes6/bmod/Pill.smali out/source-check/smali/Pill.smali
           cp work/dec/smali_classes6/avj.smali out/source-check/smali/avj.smali
           grep -RniE '0x7f01007b|action_button' work/dec/smali_classes5 work/dec/smali_classes6/bmod > out/source-check/action-button-references.txt || true
+          grep -RniE '0x7f0e00f0|0x7f0e01d9|0x7f010fcc|tab_group_ui_toolbar_view|0x7f01024c|bottom_container_slot|0x7f01093c' work/dec/smali_classes* > out/source-check/tab-group-toolbar-inflation-references.txt || true
+          while IFS=: read -r f rest; do
+            [ -f "$f" ] && cp --parents "$f" out/source-check/
+          done < <(cut -d: -f1 out/source-check/tab-group-toolbar-inflation-references.txt | sort -u)
           python3 - <<'PY'
           from pathlib import Path
           tabs = Path("work/dec/smali_classes6/bmod/Tabs.smali").read_text(encoding="utf-8")
