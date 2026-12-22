@@ -42,6 +42,18 @@ def ensure_public_field(path: Path, declaration: str) -> None:
     else:
         raise SystemExit(f"{path}: field access target missing or ambiguous: {declaration}")
 
+def ensure_public_mutable_field(path: Path, declaration: str) -> None:
+    data = path.read_text(encoding="utf-8")
+    package_private = ".field static " + declaration
+    public = ".field public static " + declaration
+    if data.count(package_private) == 1 and data.count(public) == 0:
+        data = data.replace(package_private, public, 1)
+        path.write_text(data, encoding="utf-8")
+    elif data.count(package_private) == 0 and data.count(public) == 1:
+        return
+    else:
+        raise SystemExit(f"{path}: mutable field access target missing or ambiguous: {declaration}")
+
 
 # Theme-aware translucent panel surfaces. Alpha B3 = 70% opacity.
 # Light theme uses a charcoal-grey glass surface; dark theme uses a lighter
@@ -108,7 +120,7 @@ dialog = LAYOUT / "APKTOOL_RENAMED_0x7f0e049b.xml"
 replace_once(
     dialog,
     'n0:background="@drawable/APKTOOL_RENAMED_0x7f090986" n0:layout_width="match_parent" n0:layout_height="match_parent" n0:contentDescription="@string/APKTOOL_RENAMED_0x7f1402b7"',
-    'n0:background="@drawable/bmod_group_bar_bg" n0:layout_width="match_parent" n0:layout_height="match_parent" n0:layout_margin="8.0dp" n0:contentDescription="@string/APKTOOL_RENAMED_0x7f1402b7"',
+    'n0:background="@drawable/bmod_group_bar_bg" n0:layout_width="match_parent" n0:layout_height="match_parent" n0:contentDescription="@string/APKTOOL_RENAMED_0x7f1402b7"',
 )
 
 # The dialog root is also given the glass surface. The child surface alone
@@ -116,7 +128,7 @@ replace_once(
 replace_once(
     dialog,
     '<org.chromium.chrome.browser.tasks.tab_management.TabGridDialogView n0:id="@id/dialog_parent_view" n0:visibility="gone"',
-    '<org.chromium.chrome.browser.tasks.tab_management.TabGridDialogView n0:id="@id/dialog_parent_view" n0:visibility="gone" n0:background="@android:color/transparent" n0:elevation="24.0dp" n0:translationY="-32.0dp"',
+    '<org.chromium.chrome.browser.tasks.tab_management.TabGridDialogView n0:id="@id/dialog_parent_view" n0:visibility="gone" n0:background="@android:color/transparent" ',
 )
 
 # Re-apply the dialog surface at runtime after Chromium initializes its views.
@@ -140,12 +152,6 @@ if c_body.count(c_margin_anchor) != 1:
 c_body = c_body.replace(
     c_margin_anchor,
     "    :goto_4\n"
-    "    const/high16 v0, 0x41000000\n\n"
-    "    invoke-static {v0}, Lbmod/Pill;->dp(F)I\n\n"
-    "    move-result v0\n\n"
-    "    add-int/2addr v1, v0\n\n"
-    "    add-int/2addr v2, v0\n\n"
-    "    add-int/2addr p1, v0\n\n"
     "    iput v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGridDialogView;->f0:I",
     1,
 )
@@ -373,6 +379,7 @@ if "n0:scaleType=" not in favicon_image:
     favicon_layout.write_text(favicon_xml, encoding="utf-8")
 
 pill_smali = Path("work/dec/smali_classes6/bmod/Pill.smali")
+ensure_public_mutable_field(pill_smali, "sScrollHidden:Z")
 ensure_public_method(pill_smali, "glass(Landroid/view/View;ZF)V")
 ensure_public_method(pill_smali, "hideDist()F")
 ensure_public_method(pill_smali, "dp(F)I")
@@ -1199,8 +1206,10 @@ old_flags = (
     '    :cond_0'
 )
 new_flags = (
-    '    const/4 v1, 0x0\n\n'
-    '    iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->v:Z\n\n'
+    '    iget-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->v:Z\\n\\n'
+    '    if-nez v1, :cond_0\\n\\n'
+    '    const/4 v1, 0x1\\n\\n'
+    '    iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->v:Z\\n\\n'
     '    :cond_0'
 )
 if old_flags in stack:
@@ -1246,4 +1255,4 @@ if "iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->v:Z
 if "iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->w:Z" in stack_method:
     raise SystemExit("Refusing to write final stack-from-end field LinearLayoutManager.w")
 
-print("Expanded group: translucent shared panel preserved at runtime; only the toolbar is elevated; toolbar follows page-scroll hide/show state; stock theme-aware close glyph centered; launcher icon picker added under Mod Settings; two-column grid below header.")
+print("Expanded group: sScrollHidden access fixed; removed dialog translation/margin overrides; restored stock reverse-layout handling; translucent panel and stock close glyph retained; launcher icon picker retained.")
