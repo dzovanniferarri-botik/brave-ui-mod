@@ -90,6 +90,41 @@ if 'name="bmod_group_bar_bg"' not in public_data:
     public_xml.write_text(public_data, encoding="utf-8")
 
 
+# Add a balanced close glyph for the tab-card action button. The button's 48dp
+# touch target is retained; only the 24dp drawable assigned by TabGridView changes.
+close_drawable_xml = """<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24.0dp"
+    android:height="24.0dp"
+    android:viewportWidth="24.0"
+    android:viewportHeight="24.0">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" />
+</vector>
+"""
+Path("work/dec/res/drawable/bmod_tab_close.xml").write_text(
+    close_drawable_xml, encoding="utf-8"
+)
+close_public_entry = '<public type="drawable" name="bmod_tab_close" id="0x7f090a27" />'
+if 'name="bmod_tab_close"' not in public_data:
+    drawable_ids = [
+        int(x, 16)
+        for x in re.findall(
+            r'<public type="drawable" name="[^"]+" id="(0x[0-9a-fA-F]+)"',
+            public_data,
+        )
+    ]
+    if not drawable_ids or max(drawable_ids) != 0x7f090a26:
+        raise SystemExit(
+            "Drawable resource table changed; refusing to assign an unverified bmod_tab_close ID"
+        )
+    public_data = public_data.replace(
+        "</resources>", "    " + close_public_entry + "\\n</resources>", 1
+    )
+    public_xml.write_text(public_data, encoding="utf-8")
+
+
 # The actual expanded-group overlay is tab_group_ui_dialog_container in the
 # activity root (02da/02db). Keep its original themed background. It was
 # mistakenly stripped in the previous patch, which made the whole group
@@ -1188,6 +1223,57 @@ if action_fixed == action_view:
     raise SystemExit(f"{card}: close-button geometry was not changed")
 card.write_text(card_data.replace(action_view, action_fixed, 1), encoding="utf-8")
 
+# The card close button image is assigned programmatically in TabGridView.s().
+# E==2 is the close action; replace only its drawable, not the 48dp hit target.
+tab_grid = Path(
+    "work/dec/smali_classes5/org/chromium/chrome/browser/tasks/tab_management/TabGridView.smali"
+)
+tab_grid_data = tab_grid.read_text(encoding="utf-8")
+close_action_method = tab_grid_data.split(".method public final s()V", 1)
+if len(close_action_method) != 2:
+    raise SystemExit("TabGridView.s() action-icon method was not found")
+close_action_body, close_action_tail = close_action_method[1].split(".end method", 1)
+old_close_drawable = "const v5, 0x7f090563"
+if close_action_body.count(old_close_drawable) != 1:
+    raise SystemExit("TabGridView close-action drawable reference changed or is ambiguous")
+close_action_body = close_action_body.replace(
+    old_close_drawable, "const v5, 0x7f090a27", 1
+)
+tab_grid_data = (
+    close_action_method[0]
+    + ".method public final s()V"
+    + close_action_body
+    + ".end method"
+    + close_action_tail
+)
+tab_grid.write_text(tab_grid_data, encoding="utf-8")
+
+# Expose the already implemented original/alternate launcher-icon picker in
+# the browser settings under a dedicated "Настройки мода" category.
+settings_xml = Path("work/dec/res/xml/APKTOOL_RENAMED_0x7f180011.xml")
+settings_data = settings_xml.read_text(encoding="utf-8")
+settings_row = """    <PreferenceCategory xmlns:android="http://schemas.android.com/apk/res/android"
+        android:key="bmod_mod_settings"
+        android:title="Настройки мода"
+        android:order="90">
+        <org.chromium.components.browser_ui.settings.ChromeBasePreference
+            android:key="bmod_icon"
+            android:title="Иконка приложения"
+            android:summary="Выбрать оригинальный или альтернативный значок браузера"
+            android:order="1" />
+    </PreferenceCategory>
+"""
+if 'android:key="bmod_icon"' not in settings_data:
+    if settings_data.count("</PreferenceScreen>") != 1:
+        raise SystemExit("Main settings PreferenceScreen closing tag is missing or ambiguous")
+    settings_data = settings_data.replace(
+        "</PreferenceScreen>", settings_row + "</PreferenceScreen>", 1
+    )
+    settings_xml.write_text(settings_data, encoding="utf-8")
+elif 'android:title="Иконка приложения"' not in settings_data:
+    raise SystemExit("bmod_icon key exists in settings XML but its expected title is missing")
+
+
 # Tabs.stack() was forcing reverseLayout=true. Disable only the mutable
 # reverse-layout field; LinearLayoutManager.w is final and must never be written.
 stack = TABS.read_text(encoding="utf-8")
@@ -1226,7 +1312,16 @@ if check.index(toolbar) >= check.index(grid) or 'n0:layout_below="@id/tab_grid_d
 
 card_check = card.read_text(encoding="utf-8")
 if 'n1:id="@id/action_button" n1:scaleType="center" n1:padding="0.0dp" n1:cropToPadding="false"' not in card_check:
-    raise SystemExit("Close button glyph is not centered at intrinsic size in its 48dp hit target")
+    raise SystemExit("Close button hit target was unexpectedly changed")
+tab_grid_check = tab_grid.read_text(encoding="utf-8")
+close_action_check = tab_grid_check.split(".method public final s()V", 1)
+if len(close_action_check) != 2 or "const v5, 0x7f090a27" not in close_action_check[1].split(".end method", 1)[0]:
+    raise SystemExit("TabGridView close action does not use the symmetric bmod_tab_close drawable")
+if not Path("work/dec/res/drawable/bmod_tab_close.xml").is_file():
+    raise SystemExit("Symmetric tab close vector drawable is missing")
+settings_check = settings_xml.read_text(encoding="utf-8")
+if 'android:key="bmod_icon"' not in settings_check or 'android:title="Настройки мода"' not in settings_check:
+    raise SystemExit("Launcher icon picker is not present in the mod settings category")
 
 logic = Path("work/dec/smali_classes6/avj.smali").read_text(encoding="utf-8")
 method = logic.split(".method public final M(Landroidx/recyclerview/widget/GridLayoutManager;I)Z", 1)
@@ -1239,4 +1334,4 @@ if "iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->v:Z
 if "iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->w:Z" in stack_method:
     raise SystemExit("Refusing to write final stack-from-end field LinearLayoutManager.w")
 
-print("Expanded group: restored container; 70%-opacity theme-aware rounded panel; centered original close glyph; two-column grid below header; normal top order.")
+print("Expanded group: restored shared panel; tab toolbar overlay raised above BottomContainer with address-pill surface; custom symmetric close glyph; launcher icon picker added under Mod Settings; two-column grid below header.")
