@@ -1192,8 +1192,8 @@ if check.index(toolbar) >= check.index(grid) or 'n0:layout_below="@id/tab_grid_d
     raise SystemExit("Expanded group grid is not positioned below its toolbar")
 
 card_check = card.read_text(encoding="utf-8")
-if 'n1:id="@id/action_button" n1:scaleType="centerInside"' not in card_check:
-    raise SystemExit("Close button artwork is not centered in its hit target")
+if 'n1:id="@id/action_button" n1:scaleType="center" n1:padding="0.0dp" n1:cropToPadding="false"' not in card_check:
+    raise SystemExit("Close button glyph is not centered at intrinsic size in its 48dp hit target")
 
 logic = Path("work/dec/smali_classes6/avj.smali").read_text(encoding="utf-8")
 method = logic.split(".method public final M(Landroidx/recyclerview/widget/GridLayoutManager;I)Z", 1)
