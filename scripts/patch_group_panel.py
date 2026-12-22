@@ -421,6 +421,8 @@ group_text = group_text.replace(
     field_anchor,
     field_anchor
     + "\n\n"
+    + ".field public bmodGroupSurface:Landroid/view/ViewGroup;"
+    + "\n\n"
     + ".field public bmodGroupHidden:Z",
     1,
 )
@@ -437,8 +439,8 @@ finish_runtime = """    iget-object v0, p0, Lorg/chromium/chrome/browser/tasks/t
 
     if-eqz v0, :bmod_group_finish_surface_done
 
-    # z initially points to main_content. Animate its parent so the background,
-    # toolbar controls and both horizontal fade masks move as one surface.
+    # Keep Chromium's z field pointing at main_content. Store its parent frame
+    # separately so background, controls and both fade masks move as one unit.
     invoke-virtual {v0}, Landroid/view/View;->getParent()Landroid/view/ViewParent;
 
     move-result-object v1
@@ -447,7 +449,7 @@ finish_runtime = """    iget-object v0, p0, Lorg/chromium/chrome/browser/tasks/t
 
     check-cast v1, Landroid/view/ViewGroup;
 
-    iput-object v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->z:Landroid/view/ViewGroup;
+    iput-object v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodGroupSurface:Landroid/view/ViewGroup;
 
     invoke-static {v1}, Lbmod/Pill;->groupSurface(Landroid/view/View;)V
 
@@ -489,7 +491,7 @@ position_method = """
 .method public final bmodApplyPillGlass()V
     .locals 2
 
-    iget-object v0, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->z:Landroid/view/ViewGroup;
+    iget-object v0, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodGroupSurface:Landroid/view/ViewGroup;
 
     if-eqz v0, :bmod_group_style_done
 
@@ -519,7 +521,7 @@ position_method = """
     if-eqz v0, :bmod_group_animate_done
 
     :bmod_group_animate_change
-    iget-object v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->z:Landroid/view/ViewGroup;
+    iget-object v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodGroupSurface:Landroid/view/ViewGroup;
 
     if-eqz v1, :bmod_group_animate_done
 
@@ -905,7 +907,7 @@ group_surface_method = """
     :bmod_group_surface_apply
     invoke-virtual {p0, v1}, Landroid/view/View;->setBackground(Landroid/graphics/drawable/Drawable;)V
 
-    const/high16 v0, 0x40800000
+    const/high16 v0, 0x40c00000
 
     invoke-static {v0}, Lbmod/Pill;->dp(F)I
 
@@ -941,14 +943,18 @@ style_method_check = group_check.split(".method public final bmodApplyPillGlass(
 if len(style_method_check) != 2:
     raise SystemExit("Visible group toolbar style method is missing")
 style_body_check = style_method_check[1].split(".end method", 1)[0]
-if "->z:Landroid/view/ViewGroup;" not in style_body_check or "invoke-static {v0}, Lbmod/Pill;->groupSurface(Landroid/view/View;)V" not in style_body_check:
-    raise SystemExit("Address-pill surface is not applied to the shared toolbar content frame")
+if "->bmodGroupSurface:Landroid/view/ViewGroup;" not in style_body_check or "invoke-static {v0}, Lbmod/Pill;->groupSurface(Landroid/view/View;)V" not in style_body_check:
+    raise SystemExit("Address-pill surface is not applied to the dedicated shared toolbar frame")
+if "->z:Landroid/view/ViewGroup;" in style_body_check:
+    raise SystemExit("Do not reuse Chromium's native main_content field for the toolbar surface")
 finish_method_check = group_check.split(".method public final onFinishInflate()V", 1)
 if len(finish_method_check) != 2:
     raise SystemExit("TabGroupUiToolbarView.onFinishInflate is missing")
 finish_method_body = finish_method_check[1].split(".end method", 1)[0]
-if "View;->getParent()Landroid/view/ViewParent;" not in finish_method_body or "iput-object v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->z:Landroid/view/ViewGroup;" not in finish_method_body:
-    raise SystemExit("Toolbar animation target is not rebound to the parent containing both fade masks")
+if "View;->getParent()Landroid/view/ViewParent;" not in finish_method_body or "iput-object v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodGroupSurface:Landroid/view/ViewGroup;" not in finish_method_body:
+    raise SystemExit("Toolbar animation target is not stored separately from Chromium's main_content")
+if "iput-object v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->z:Landroid/view/ViewGroup;" in finish_method_body:
+    raise SystemExit("TabGroupUiToolbarView.z must keep its stock main_content reference")
 animate_check = group_check.split(".method public final animateWithPill(Z)V", 1)
 if len(animate_check) != 2:
     raise SystemExit("Group toolbar scroll animation is missing")
@@ -984,9 +990,8 @@ if ('n0:scaleType="centerInside"' not in favicon_check
         or 'n0:clipToOutline="true"' not in favicon_check):
     raise SystemExit("Favicon must use CENTER_INSIDE and a circular outline clip")
 
-# Keep the stock 24dp close glyph at its intrinsic size, centered in the
-# original 48dp circular hit target. The previous centerInside + 15dp padding
-# squeezed the drawable into an 18dp content box and did not fix alignment.
+# Keep Brave's original close-button ImageView geometry and its native tint.
+# Only inspect it here; do not rewrite scaleType, padding, crop mode, margin or hit box.
 tab_grid = Path("work/dec/smali_classes5/org/chromium/chrome/browser/tasks/tab_management/TabGridView.smali")
 card = LAYOUT / "APKTOOL_RENAMED_0x7f0e049a.xml"
 card_data = card.read_text(encoding="utf-8")
@@ -995,19 +1000,11 @@ action_matches = action_pattern.findall(card_data)
 if len(action_matches) != 1:
     raise SystemExit(f"{card}: expected one action_button ImageView, found {len(action_matches)}")
 action_view = action_matches[0]
-action_fixed = action_view
-action_fixed = re.sub(r' n1:scaleType="[^"]+"', '', action_fixed)
-action_fixed = re.sub(r' n1:padding="[^"]+"', '', action_fixed)
-action_fixed = re.sub(r' n1:cropToPadding="[^"]+"', '', action_fixed)
-action_fixed = action_fixed.replace(
-    'n1:id="@id/action_button"',
-    'n1:id="@id/action_button" n1:scaleType="center" n1:padding="0.0dp" n1:cropToPadding="false"',
-    1,
-)
-if action_fixed != action_view:
-    card.write_text(card_data.replace(action_view, action_fixed, 1), encoding="utf-8")
-elif 'n1:scaleType="center"' not in action_view or 'n1:padding="0.0dp"' not in action_view:
-    raise SystemExit(f"{card}: close-button geometry is neither stock nor the verified centered form")
+if ('n1:padding="@dimen/APKTOOL_RENAMED_0x7f080cf8"' not in action_view
+        or 'n1:cropToPadding="true"' not in action_view
+        or 'n1:scaleType=' in action_view
+        or 'n1:padding="0.0dp"' in action_view):
+    raise SystemExit(f"{card}: stock close-button geometry was modified")
 
 # Expose the already implemented original/alternate launcher-icon picker in
 # the browser settings under a dedicated "Настройки мода" category.
@@ -1035,8 +1032,43 @@ elif 'android:title="Иконка приложения"' not in settings_data:
     raise SystemExit("bmod_icon key exists in settings XML but its expected title is missing")
 
 
-# Leave Chromium's native LinearLayoutManager reverseLayout and stackFromEnd
-# behavior untouched. Grid span count is verified independently below.
+# Brave sets LinearLayoutManager.reverseLayout=true for tab-grid RecyclerViews.
+# Disable only the mutable reverse-layout flag so cards start directly below
+# the toolbar, rather than collecting at the bottom of the full-height grid.
+# LinearLayoutManager.w is final here: never write stackFromEnd.
+stack = TABS.read_text(encoding="utf-8")
+stack_method_parts = stack.split(".method public static stack(Landroidx/recyclerview/widget/RecyclerView;)V", 1)
+if len(stack_method_parts) != 2:
+    raise SystemExit("Tabs.stack(RecyclerView) was not found")
+stack_body, stack_tail = stack_method_parts[1].split(".end method", 1)
+old_reverse_flags = (
+    "    iget-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->v:Z\n\n"
+    "    if-nez v1, :cond_0\n\n"
+    "    const/4 v1, 0x1\n\n"
+    "    iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->v:Z\n\n"
+    "    :cond_0"
+)
+new_reverse_flags = (
+    "    const/4 v1, 0x0\n\n"
+    "    iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->v:Z\n\n"
+    "    :cond_0"
+)
+if old_reverse_flags in stack_body:
+    stack_body = stack_body.replace(old_reverse_flags, new_reverse_flags, 1)
+elif new_reverse_flags not in stack_body:
+    raise SystemExit("Could not locate Brave reverseLayout=true assignment in Tabs.stack")
+if "LinearLayoutManager;->w:Z" in stack_body and "iput-boolean" in stack_body:
+    raise SystemExit("Refusing to write final LinearLayoutManager.stackFromEnd")
+TABS.write_text(
+    stack_method_parts[0]
+    + ".method public static stack(Landroidx/recyclerview/widget/RecyclerView;)V"
+    + stack_body
+    + ".end method"
+    + stack_tail,
+    encoding="utf-8",
+)
+
+
 
 # Structural guards: header precedes the grid; RecyclerView is below it;
 # phone layout has two columns; reverse-layout is disabled without touching final fields.
@@ -1059,8 +1091,12 @@ if check.index(toolbar) >= check.index(grid) or 'n0:layout_below="@id/tab_grid_d
     raise SystemExit("Expanded group grid is not positioned below its toolbar")
 
 card_check = card.read_text(encoding="utf-8")
-if 'n1:id="@id/action_button" n1:scaleType="center" n1:padding="0.0dp"' not in card_check:
-    raise SystemExit("Stock close glyph is not centered in its original hit target")
+action_view_check = action_pattern.findall(card_check)
+if (len(action_view_check) != 1
+        or 'n1:padding="@dimen/APKTOOL_RENAMED_0x7f080cf8"' not in action_view_check[0]
+        or 'n1:cropToPadding="true"' not in action_view_check[0]
+        or 'n1:scaleType=' in action_view_check[0]):
+    raise SystemExit("Tab card close button no longer uses Brave's stock ImageView geometry")
 tab_grid_check = tab_grid.read_text(encoding="utf-8")
 close_action_check = tab_grid_check.split(".method public final s()V", 1)
 if len(close_action_check) != 2 or "const v5, 0x7f090563" not in close_action_check[1].split(".end method", 1)[0]:
@@ -1077,5 +1113,9 @@ if len(method) != 2 or "const/4 v3, 0x2" not in method[1].split(".end method", 1
 stack_method = TABS.read_text(encoding="utf-8").split(".method public static stack(", 1)[1].split(".end method", 1)[0]
 if r"\n" in stack_method:
     raise SystemExit("Tabs.stack contains literal escaped newlines")
+if "iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->v:Z" not in stack_method:
+    raise SystemExit("Tab grid reverseLayout is not disabled")
+if "LinearLayoutManager;->w:Z" in stack_method and "iput-boolean" in stack_method:
+    raise SystemExit("Tabs.stack must never write the final stackFromEnd field")
 
-print("Expanded group: native tab layout retained; dialog host geometry restored; rounded shared panel retained; visible group bar uses address-pill surface and scroll animation; stock theme-aware X retained; circular favicons and launcher icon setting added.")
+print("Expanded group: grid reverseLayout disabled so cards start beneath header; stock close-button geometry restored; main_content reference preserved; dedicated shared toolbar frame uses address-pill surface and matching scroll motion; circular favicons and launcher icon setting retained.")

@@ -97,6 +97,32 @@ jobs:
           grep -q 'background="@drawable/bmod_group_bar_bg"' work/dec/res/layout/APKTOOL_RENAMED_0x7f0e049b.xml
           grep -q '@android:color/transparent' work/dec/res/layout/APKTOOL_RENAMED_0x7f0e049c.xml
           grep -q 'layout_below="@id/tab_grid_dialog_toolbar_container"' work/dec/res/layout/APKTOOL_RENAMED_0x7f0e049b.xml
+          python3 - <<'PY'
+          from pathlib import Path
+
+          tabs = Path("work/dec/smali_classes6/bmod/Tabs.smali").read_text(encoding="utf-8")
+          stack = tabs.split(".method public static stack(Landroidx/recyclerview/widget/RecyclerView;)V", 1)[1].split(".end method", 1)[0]
+          if ("iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->v:Z" not in stack
+                  or "const/4 v1, 0x0" not in stack):
+              raise SystemExit("Tab grid must disable reverseLayout so cards remain under the header")
+          if "LinearLayoutManager;->w:Z" in stack and "iput-boolean" in stack:
+              raise SystemExit("Refusing to write final stackFromEnd field")
+
+          group_path = Path("work/dec/smali_classes5/org/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView.smali")
+          group = group_path.read_text(encoding="utf-8")
+          finish = group.split(".method public final onFinishInflate()V", 1)[1].split(".end method", 1)[0]
+          if "iput-object v0, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->z:Landroid/view/ViewGroup;" not in finish:
+              raise SystemExit("Chromium's z field must retain the native main_content reference")
+          if "iput-object v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodGroupSurface:Landroid/view/ViewGroup;" not in finish:
+              raise SystemExit("Dedicated toolbar surface frame reference is missing")
+          if "iput-object v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->z:Landroid/view/ViewGroup;" in finish:
+              raise SystemExit("Toolbar patch overwrites Chromium's main_content reference")
+
+          card = Path("work/dec/res/layout/APKTOOL_RENAMED_0x7f0e049a.xml").read_text(encoding="utf-8")
+          action = [line for line in card.splitlines() if 'n1:id="@id/action_button"' in line]
+          if len(action) != 1 or 'n1:padding="@dimen/APKTOOL_RENAMED_0x7f080cf8"' not in action[0] or 'n1:cropToPadding="true"' not in action[0] or 'n1:scaleType=' in action[0]:
+              raise SystemExit("Tab close button must retain stock Brave ImageView geometry")
+          PY
 
       - name: Export tab-group diagnostics
         run: |
