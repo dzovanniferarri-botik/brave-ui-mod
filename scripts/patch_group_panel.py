@@ -120,7 +120,7 @@ if 'name="bmod_tab_close"' not in public_data:
             "Drawable resource table changed; refusing to assign an unverified bmod_tab_close ID"
         )
     public_data = public_data.replace(
-        "</resources>", "    " + close_public_entry + "\\n</resources>", 1
+        "</resources>", "    " + close_public_entry + "\n</resources>", 1
     )
     public_xml.write_text(public_data, encoding="utf-8")
 
