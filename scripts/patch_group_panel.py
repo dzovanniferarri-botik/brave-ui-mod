@@ -1132,14 +1132,28 @@ favicon_check = favicon_layout.read_text(encoding="utf-8")
 if 'n0:scaleType="centerInside"' not in favicon_check or 'n0:clipToOutline="true"' in favicon_check:
     raise SystemExit("Favicon is stretched or clipped to an oval")
 
-# The close X is an image inside a 48dp hit target. Center the artwork inside
-# the padded area so its glyph stays centered in the circular background.
+# Keep the stock 24dp close glyph at its intrinsic size, centered in the
+# original 48dp circular hit target. The previous centerInside + 15dp padding
+# squeezed the drawable into an 18dp content box and did not fix alignment.
 card = LAYOUT / "APKTOOL_RENAMED_0x7f0e049a.xml"
-replace_once(
-    card,
-    'n1:id="@id/action_button" n1:padding="@dimen/APKTOOL_RENAMED_0x7f080cf8" n1:layout_width="@dimen/APKTOOL_RENAMED_0x7f080cf9"',
-    'n1:id="@id/action_button" n1:scaleType="centerInside" n1:padding="@dimen/APKTOOL_RENAMED_0x7f080cf8" n1:layout_width="@dimen/APKTOOL_RENAMED_0x7f080cf9"',
+card_data = card.read_text(encoding="utf-8")
+action_pattern = re.compile(r'<ImageView(?=[^>]*n1:id="@id/action_button")[^>]*/>')
+action_matches = action_pattern.findall(card_data)
+if len(action_matches) != 1:
+    raise SystemExit(f"{card}: expected one action_button ImageView, found {len(action_matches)}")
+action_view = action_matches[0]
+action_fixed = action_view
+action_fixed = re.sub(r' n1:scaleType="[^"]+"', '', action_fixed)
+action_fixed = re.sub(r' n1:padding="[^"]+"', '', action_fixed)
+action_fixed = re.sub(r' n1:cropToPadding="[^"]+"', '', action_fixed)
+action_fixed = action_fixed.replace(
+    'n1:id="@id/action_button"',
+    'n1:id="@id/action_button" n1:scaleType="center" n1:padding="0.0dp" n1:cropToPadding="false"',
+    1,
 )
+if action_fixed == action_view:
+    raise SystemExit(f"{card}: close-button geometry was not changed")
+card.write_text(card_data.replace(action_view, action_fixed, 1), encoding="utf-8")
 
 # Tabs.stack() was forcing reverseLayout=true. Disable only the mutable
 # reverse-layout field; LinearLayoutManager.w is final and must never be written.
