@@ -90,41 +90,6 @@ if 'name="bmod_group_bar_bg"' not in public_data:
     public_xml.write_text(public_data, encoding="utf-8")
 
 
-# Add a balanced close glyph for the tab-card action button. The button's 48dp
-# touch target is retained; only the 24dp drawable assigned by TabGridView changes.
-close_drawable_xml = """<?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24.0dp"
-    android:height="24.0dp"
-    android:viewportWidth="24.0"
-    android:viewportHeight="24.0">
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" />
-</vector>
-"""
-Path("work/dec/res/drawable/bmod_tab_close.xml").write_text(
-    close_drawable_xml, encoding="utf-8"
-)
-close_public_entry = '<public type="drawable" name="bmod_tab_close" id="0x7f090a27" />'
-if 'name="bmod_tab_close"' not in public_data:
-    drawable_ids = [
-        int(x, 16)
-        for x in re.findall(
-            r'<public type="drawable" name="[^"]+" id="(0x[0-9a-fA-F]+)"',
-            public_data,
-        )
-    ]
-    if not drawable_ids or max(drawable_ids) != 0x7f090a26:
-        raise SystemExit(
-            "Drawable resource table changed; refusing to assign an unverified bmod_tab_close ID"
-        )
-    public_data = public_data.replace(
-        "</resources>", "    " + close_public_entry + "\n</resources>", 1
-    )
-    public_xml.write_text(public_data, encoding="utf-8")
-
-
 # The actual expanded-group overlay is tab_group_ui_dialog_container in the
 # activity root (02da/02db). Keep its original themed background. It was
 # mistakenly stripped in the previous patch, which made the whole group
@@ -229,7 +194,7 @@ panel_style_method = """
 
     mul-float/2addr v2, v1
 
-    invoke-static {v0, v3, v2}, Lbmod/Pill;->glass(Landroid/view/View;ZF)V
+    # Keep @drawable/bmod_group_bar_bg from the layout; do not replace it with the omnibox's opaque surface.
 
     const/4 v1, 0x1
 
@@ -527,7 +492,7 @@ if layout_body.count(layout_anchor) != 1:
     raise SystemExit("TabGroupUiToolbarView superclass layout call changed")
 layout_body = layout_body.replace(
     layout_anchor,
-    layout_anchor + "\n\n    invoke-virtual {p0}, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodApplyPillGlass()V\n\n    invoke-virtual {p0}, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodPositionAboveBottom()V",
+    layout_anchor + "\n\n    invoke-virtual {p0}, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodApplyPillGlass()V\n\n    invoke-virtual {p0}, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodPositionAboveBottom()V\n\n    sget-boolean v0, Lbmod/Pill;->sScrollHidden:Z\n\n    if-eqz v0, :bmod_group_layout_state_done\n\n    const/4 v0, 0x1\n\n    invoke-virtual {p0, v0}, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->animateWithPill(Z)V\n\n    :bmod_group_layout_state_done",
     1,
 )
 group_text = on_layout[0] + ".method public final onLayout(ZIIII)V" + layout_body + ".end method" + layout_tail
@@ -708,32 +673,6 @@ position_method = """
     goto :bmod_clip_parent_loop
 
     :bmod_clip_parent_done
-    # Elevate the actual bottom-strip overlay sibling, not only its nested toolbar.
-    invoke-virtual {p0}, Landroid/view/View;->getRootView()Landroid/view/View;
-
-    move-result-object v0
-
-    const v1, 0x7f010fc9
-
-    invoke-virtual {v0, v1}, Landroid/view/View;->findViewById(I)Landroid/view/View;
-
-    move-result-object v0
-
-    if-eqz v0, :bmod_container_overlay_done
-
-    invoke-virtual {v0}, Landroid/view/View;->bringToFront()V
-
-    const/high16 v1, 0x41c00000
-
-    invoke-static {v1}, Lbmod/Pill;->dp(F)I
-
-    move-result v1
-
-    int-to-float v1, v1
-
-    invoke-virtual {v0, v1}, Landroid/view/View;->setElevation(F)V
-
-    :bmod_container_overlay_done
     invoke-virtual {p0}, Landroid/view/View;->bringToFront()V
 
     # The toolbar itself uses the same 4dp elevation as the address pill.
@@ -999,7 +938,7 @@ scroll_body = pill_text[scroll_start:scroll_end]
 if scroll_body.count("    .locals 4") != 1:
     raise SystemExit("Pill.onScroll register count changed")
 scroll_body = scroll_body.replace("    .locals 4", "    .locals 5", 1)
-scroll_anchor = "    sput v0, Lbmod/Pill;->sLastY:F"
+scroll_anchor = "    :try_start_0"
 if scroll_body.count(scroll_anchor) != 1:
     raise SystemExit("Pill.onScroll last-scroll anchor changed")
 scroll_dispatch = """    sget-boolean v4, Lbmod/Pill;->sManual:Z
@@ -1172,8 +1111,8 @@ pill_smali.write_text(pill_text, encoding="utf-8")
 group_check = group_toolbar_smali.read_text(encoding="utf-8")
 if "bmodPositionAboveBottom()V" not in group_check or "getLocationInWindow([I)V" not in group_check:
     raise SystemExit("Group strip is not aligned above the live BottomContainer")
-if "const v1, 0x7f010fc9" not in group_check or "setElevation(F)V" not in group_check:
-    raise SystemExit("Outer tab_group_ui_container is not elevated above BottomContainer")
+if "const v1, 0x7f010fc9" in group_check or "const/high16 v0, 0x40800000" not in group_check:
+    raise SystemExit("Only the TabGroupUiToolbarView may be elevated; parent container elevation must stay untouched")
 if "animateWithPill(Z)V" not in group_check or "->hideDist()F" not in group_check:
     raise SystemExit("Group strip does not share the omnibox hide distance")
 pill_check = pill_smali.read_text(encoding="utf-8")
@@ -1222,31 +1161,6 @@ action_fixed = action_fixed.replace(
 if action_fixed == action_view:
     raise SystemExit(f"{card}: close-button geometry was not changed")
 card.write_text(card_data.replace(action_view, action_fixed, 1), encoding="utf-8")
-
-# The card close button image is assigned programmatically in TabGridView.s().
-# E==2 is the close action; replace only its drawable, not the 48dp hit target.
-tab_grid = Path(
-    "work/dec/smali_classes5/org/chromium/chrome/browser/tasks/tab_management/TabGridView.smali"
-)
-tab_grid_data = tab_grid.read_text(encoding="utf-8")
-close_action_method = tab_grid_data.split(".method public final s()V", 1)
-if len(close_action_method) != 2:
-    raise SystemExit("TabGridView.s() action-icon method was not found")
-close_action_body, close_action_tail = close_action_method[1].split(".end method", 1)
-old_close_drawable = "const v5, 0x7f090563"
-if close_action_body.count(old_close_drawable) != 1:
-    raise SystemExit("TabGridView close-action drawable reference changed or is ambiguous")
-close_action_body = close_action_body.replace(
-    old_close_drawable, "const v5, 0x7f090a27", 1
-)
-tab_grid_data = (
-    close_action_method[0]
-    + ".method public final s()V"
-    + close_action_body
-    + ".end method"
-    + close_action_tail
-)
-tab_grid.write_text(tab_grid_data, encoding="utf-8")
 
 # Expose the already implemented original/alternate launcher-icon picker in
 # the browser settings under a dedicated "Настройки мода" category.
@@ -1303,8 +1217,8 @@ if 'n0:background="@drawable/bmod_group_bar_bg"' not in check or 'n0:translation
     raise SystemExit("Expanded tab-grid dialog panel background/top offset is missing")
 
 dialog_smali_check = dialog_smali.read_text(encoding="utf-8")
-if 'bmodApplyPanelStyle()V' not in dialog_smali_check or 'Lbmod/Pill;->glass(Landroid/view/View;ZF)V' not in dialog_smali_check:
-    raise SystemExit("Runtime dialog glass panel re-application is missing")
+if 'bmodApplyPanelStyle()V' not in dialog_smali_check or 'Lbmod/Pill;->glass(Landroid/view/View;ZF)V' in dialog_smali_check:
+    raise SystemExit("Runtime dialog style must preserve the translucent drawable rather than overwrite it with the opaque glass helper")
 toolbar = 'n0:id="@id/tab_grid_dialog_toolbar_container"'
 grid = 'n0:id="@id/tab_grid_dialog_recycler_view_container"'
 if check.index(toolbar) >= check.index(grid) or 'n0:layout_below="@id/tab_grid_dialog_toolbar_container"' not in check:
@@ -1315,10 +1229,8 @@ if 'n1:id="@id/action_button" n1:scaleType="center" n1:padding="0.0dp" n1:cropTo
     raise SystemExit("Close button hit target was unexpectedly changed")
 tab_grid_check = tab_grid.read_text(encoding="utf-8")
 close_action_check = tab_grid_check.split(".method public final s()V", 1)
-if len(close_action_check) != 2 or "const v5, 0x7f090a27" not in close_action_check[1].split(".end method", 1)[0]:
-    raise SystemExit("TabGridView close action does not use the symmetric bmod_tab_close drawable")
-if not Path("work/dec/res/drawable/bmod_tab_close.xml").is_file():
-    raise SystemExit("Symmetric tab close vector drawable is missing")
+if len(close_action_check) != 2 or "const v5, 0x7f090563" not in close_action_check[1].split(".end method", 1)[0]:
+    raise SystemExit("TabGridView must retain Brave's original theme-aware close drawable")
 settings_check = settings_xml.read_text(encoding="utf-8")
 if 'android:key="bmod_icon"' not in settings_check or 'android:title="Настройки мода"' not in settings_check:
     raise SystemExit("Launcher icon picker is not present in the mod settings category")
@@ -1334,4 +1246,4 @@ if "iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->v:Z
 if "iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->w:Z" in stack_method:
     raise SystemExit("Refusing to write final stack-from-end field LinearLayoutManager.w")
 
-print("Expanded group: restored shared panel; tab toolbar overlay raised above BottomContainer with address-pill surface; custom symmetric close glyph; launcher icon picker added under Mod Settings; two-column grid below header.")
+print("Expanded group: translucent shared panel preserved at runtime; only the toolbar is elevated; toolbar follows page-scroll hide/show state; stock theme-aware close glyph centered; launcher icon picker added under Mod Settings; two-column grid below header.")
