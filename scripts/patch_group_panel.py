@@ -997,7 +997,8 @@ card = LAYOUT / "APKTOOL_RENAMED_0x7f0e049a.xml"
 card_data = card.read_text(encoding="utf-8")
 action_pattern = re.compile(r'<ImageView(?=[^>]*n1:id="@id/action_button")[^>]*/>')
 action_matches = action_pattern.findall(card_data)
-if len(action_matches) != 1:    raise SystemExit(f"{card}: expected one action_button ImageView, found {len(action_matches)}")
+if len(action_matches) != 1:
+    raise SystemExit(f"{card}: expected one action_button ImageView, found {len(action_matches)}")
 action_view = action_matches[0]
 if ('n1:padding="@dimen/APKTOOL_RENAMED_0x7f080cf8"' not in action_view
         or 'n1:cropToPadding="true"' not in action_view
@@ -1406,6 +1407,117 @@ replace_once(
     tab_list_smali,
     layout_super,
     layout_super + "\n    invoke-static {p0}, Lbmod/Card;->fit(Landroidx/recyclerview/widget/RecyclerView;)V\n",
+)
+
+# ---- Page: address bar sits above the group panel, never under it ----
+card_path = bmod_dir / "Card.smali"
+card_path.write_text(card_path.read_text(encoding="utf-8") + """
+
+# Bottom margin of the address row: the stock value, or enough to clear the
+# visible group panel plus an 8dp gap. Scroll translation is ignored.
+.method public static lift(I)I
+    .locals 6
+
+    sget-object v0, Lbmod/Pill;->sGroupToolbar:Ljava/lang/ref/WeakReference;
+
+    if-eqz v0, :stock
+
+    invoke-virtual {v0}, Ljava/lang/ref/WeakReference;->get()Ljava/lang/Object;
+
+    move-result-object v0
+
+    check-cast v0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;
+
+    if-eqz v0, :stock
+
+    iget-object v0, v0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodGroupSurface:Landroid/view/ViewGroup;
+
+    if-eqz v0, :stock
+
+    invoke-virtual {v0}, Landroid/view/View;->isShown()Z
+
+    move-result v1
+
+    if-eqz v1, :stock
+
+    invoke-virtual {v0}, Landroid/view/View;->getHeight()I
+
+    move-result v1
+
+    if-eqz v1, :stock
+
+    sget-object v1, Lbmod/Pill;->sBar:Landroid/widget/FrameLayout;
+
+    if-eqz v1, :stock
+
+    const/4 v2, 0x2
+
+    new-array v2, v2, [I
+
+    const/4 v3, 0x1
+
+    invoke-virtual {v1, v2}, Landroid/view/View;->getLocationInWindow([I)V
+
+    aget v4, v2, v3
+
+    invoke-virtual {v1}, Landroid/view/View;->getHeight()I
+
+    move-result v5
+
+    add-int/2addr v4, v5
+
+    invoke-virtual {v0, v2}, Landroid/view/View;->getLocationInWindow([I)V
+
+    aget v5, v2, v3
+
+    invoke-virtual {v0}, Landroid/view/View;->getTranslationY()F
+
+    move-result v1
+
+    float-to-int v1, v1
+
+    sub-int/2addr v5, v1
+
+    sub-int/2addr v4, v5
+
+    if-lez v4, :stock
+
+    const/high16 v1, 0x41000000
+
+    invoke-static {v1}, Lbmod/Pill;->dp(F)I
+
+    move-result v1
+
+    add-int/2addr v4, v1
+
+    invoke-static {p0, v4}, Ljava/lang/Math;->max(II)I
+
+    move-result p0
+
+    :stock
+    return p0
+.end method
+""", encoding="utf-8")
+
+pill_now = pill_smali.read_text(encoding="utf-8")
+start = pill_now.index(".method static onLayout()V")
+end = pill_now.index(".end method", start)
+body = pill_now[start:end]
+margin_anchor = "    add-int/2addr v7, v5\n"
+if body.count(margin_anchor) != 1:
+    raise SystemExit("Pill.onLayout address row margin calculation changed")
+body = body.replace(
+    margin_anchor,
+    margin_anchor + "\n    invoke-static {v7}, Lbmod/Card;->lift(I)I\n\n    move-result v7\n",
+    1,
+)
+pill_smali.write_text(pill_now[:start] + body + pill_now[end:], encoding="utf-8")
+
+# The stock top shadow draws a full-width strip behind the rounded group panel.
+replace_once(
+    LAYOUT / "APKTOOL_RENAMED_0x7f0e00e8.xml",
+    'n0:id="@id/bottom_container_top_shadow"',
+    'n0:id="@id/bottom_container_top_shadow" n0:alpha="0.0"',
 )
 
 print("Expanded group: grid reverseLayout disabled so cards start beneath header; stock close-button geometry restored; main_content reference preserved; dedicated shared toolbar frame uses address-pill surface and matching scroll motion; circular favicons and launcher icon setting retained.")
