@@ -997,8 +997,7 @@ card = LAYOUT / "APKTOOL_RENAMED_0x7f0e049a.xml"
 card_data = card.read_text(encoding="utf-8")
 action_pattern = re.compile(r'<ImageView(?=[^>]*n1:id="@id/action_button")[^>]*/>')
 action_matches = action_pattern.findall(card_data)
-if len(action_matches) != 1:
-    raise SystemExit(f"{card}: expected one action_button ImageView, found {len(action_matches)}")
+if len(action_matches) != 1:    raise SystemExit(f"{card}: expected one action_button ImageView, found {len(action_matches)}")
 action_view = action_matches[0]
 if ('n1:padding="@dimen/APKTOOL_RENAMED_0x7f080cf8"' not in action_view
         or 'n1:cropToPadding="true"' not in action_view
@@ -1117,5 +1116,296 @@ if "iput-boolean v1, v0, Landroidx/recyclerview/widget/LinearLayoutManager;->v:Z
     raise SystemExit("Tab grid reverseLayout is not disabled")
 if "LinearLayoutManager;->w:Z" in stack_method and "iput-boolean" in stack_method:
     raise SystemExit("Tabs.stack must never write the final stackFromEnd field")
+
+# ---- Expanded group card: visible background that follows the tab rows ----
+# TabGridDialogViewBinder (pej) repaints the header and the grid with an opaque
+# colour, which hides the card underneath. Make both calls transparent.
+binder = Path("work/dec/smali_classes5/pej.smali")
+binder_text = binder.read_text(encoding="utf-8")
+if "TabGridDialogViewBinder" not in binder_text:
+    raise SystemExit("pej.smali is no longer TabGridDialogViewBinder")
+binder_text, binder_count = re.subn(
+    r"invoke-virtual(/range)? (\{[^}]*\}), Landroid/view/View;->setBackgroundColor\(I\)V",
+    r"invoke-static\1 \2, Lbmod/Card;->clear(Landroid/view/View;I)V",
+    binder_text,
+)
+if binder_count != 2:
+    raise SystemExit(f"Expected 2 dialog background calls in the binder, found {binder_count}")
+binder.write_text(binder_text, encoding="utf-8")
+
+card_bg_smali = """.class public Lbmod/CardBg;
+.super Landroid/graphics/drawable/GradientDrawable;
+
+
+.field private cut:I
+
+
+.method public constructor <init>()V
+    .locals 0
+
+    invoke-direct {p0}, Landroid/graphics/drawable/GradientDrawable;-><init>()V
+
+    return-void
+.end method
+
+
+.method public setBounds(IIII)V
+    .locals 1
+
+    iget v0, p0, Lbmod/CardBg;->cut:I
+
+    sub-int/2addr p4, v0
+
+    if-ge p4, p2, :ok
+
+    move p4, p2
+
+    :ok
+    invoke-super {p0, p1, p2, p3, p4}, Landroid/graphics/drawable/GradientDrawable;->setBounds(IIII)V
+
+    return-void
+.end method
+
+
+.method public setCut(Landroid/view/View;I)V
+    .locals 3
+
+    iget v0, p0, Lbmod/CardBg;->cut:I
+
+    if-eq v0, p2, :done
+
+    iput p2, p0, Lbmod/CardBg;->cut:I
+
+    invoke-virtual {p1}, Landroid/view/View;->getWidth()I
+
+    move-result v0
+
+    invoke-virtual {p1}, Landroid/view/View;->getHeight()I
+
+    move-result v1
+
+    const/4 v2, 0x0
+
+    invoke-virtual {p0, v2, v2, v0, v1}, Lbmod/CardBg;->setBounds(IIII)V
+
+    invoke-virtual {p1}, Landroid/view/View;->invalidateOutline()V
+
+    invoke-virtual {p1}, Landroid/view/View;->invalidate()V
+
+    :done
+    return-void
+.end method
+"""
+
+card_smali = """.class public Lbmod/Card;
+.super Ljava/lang/Object;
+
+
+.method public static clear(Landroid/view/View;I)V
+    .locals 1
+
+    const/4 v0, 0x0
+
+    invoke-virtual {p0, v0}, Landroid/view/View;->setBackgroundColor(I)V
+
+    return-void
+.end method
+
+
+.method public static style(Landroid/view/View;)V
+    .locals 5
+
+    new-instance v0, Lbmod/CardBg;
+
+    invoke-direct {v0}, Lbmod/CardBg;-><init>()V
+
+    sget-boolean v1, Lbmod/Pill;->sIncog:Z
+
+    if-eqz v1, :regular
+
+    const v1, -0xaf3f3f0
+
+    const v2, 0x33ffffff
+
+    goto :apply
+
+    :regular
+    invoke-virtual {p0}, Landroid/view/View;->getResources()Landroid/content/res/Resources;
+
+    move-result-object v1
+
+    invoke-virtual {v1}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
+
+    move-result-object v1
+
+    iget v1, v1, Landroid/content/res/Configuration;->uiMode:I
+
+    and-int/lit8 v1, v1, 0x30
+
+    const/16 v2, 0x20
+
+    if-ne v1, v2, :day
+
+    const v1, -0xdd9d9d8
+
+    const v2, 0x33ffffff
+
+    goto :apply
+
+    :day
+    const v1, -0xa000001
+
+    const v2, 0x38000000
+
+    :apply
+    invoke-virtual {v0, v1}, Landroid/graphics/drawable/GradientDrawable;->setColor(I)V
+
+    const/high16 v3, 0x41b00000
+
+    invoke-static {v3}, Lbmod/Pill;->dp(F)I
+
+    move-result v3
+
+    int-to-float v3, v3
+
+    invoke-virtual {v0, v3}, Landroid/graphics/drawable/GradientDrawable;->setCornerRadius(F)V
+
+    const/high16 v4, 0x3f800000
+
+    invoke-static {v4}, Lbmod/Pill;->dp(F)I
+
+    move-result v4
+
+    invoke-virtual {v0, v4, v2}, Landroid/graphics/drawable/GradientDrawable;->setStroke(II)V
+
+    invoke-virtual {p0, v0}, Landroid/view/View;->setBackground(Landroid/graphics/drawable/Drawable;)V
+
+    # No outline clipping: the ungroup bar and snackbar sit below the card.
+    const/4 v1, 0x0
+
+    invoke-virtual {p0, v1}, Landroid/view/View;->setClipToOutline(Z)V
+
+    return-void
+.end method
+
+
+.method public static fit(Landroidx/recyclerview/widget/RecyclerView;)V
+    .locals 8
+
+    move-object v0, p0
+
+    const/4 v1, 0x0
+
+    :up
+    invoke-virtual {v0}, Landroid/view/View;->getTop()I
+
+    move-result v2
+
+    add-int/2addr v1, v2
+
+    invoke-virtual {v0}, Landroid/view/View;->getParent()Landroid/view/ViewParent;
+
+    move-result-object v2
+
+    instance-of v3, v2, Landroid/view/View;
+
+    if-eqz v3, :done
+
+    check-cast v2, Landroid/view/View;
+
+    move-object v0, v2
+
+    invoke-virtual {v0}, Landroid/view/View;->getBackground()Landroid/graphics/drawable/Drawable;
+
+    move-result-object v3
+
+    instance-of v4, v3, Lbmod/CardBg;
+
+    if-eqz v4, :up
+
+    check-cast v3, Lbmod/CardBg;
+
+    const/4 v2, 0x0
+
+    invoke-virtual {p0}, Landroid/view/ViewGroup;->getChildCount()I
+
+    move-result v4
+
+    const/4 v5, 0x0
+
+    :kids
+    if-ge v5, v4, :measured
+
+    invoke-virtual {p0, v5}, Landroid/view/ViewGroup;->getChildAt(I)Landroid/view/View;
+
+    move-result-object v6
+
+    invoke-virtual {v6}, Landroid/view/View;->getVisibility()I
+
+    move-result v7
+
+    if-nez v7, :next
+
+    invoke-virtual {v6}, Landroid/view/View;->getBottom()I
+
+    move-result v7
+
+    invoke-static {v2, v7}, Ljava/lang/Math;->max(II)I
+
+    move-result v2
+
+    :next
+    add-int/lit8 v5, v5, 0x1
+
+    goto :kids
+
+    :measured
+    if-eqz v2, :done
+
+    add-int/2addr v1, v2
+
+    const/high16 v2, 0x41000000
+
+    invoke-static {v2}, Lbmod/Pill;->dp(F)I
+
+    move-result v2
+
+    add-int/2addr v1, v2
+
+    invoke-virtual {v0}, Landroid/view/View;->getHeight()I
+
+    move-result v2
+
+    sub-int/2addr v2, v1
+
+    const/4 v4, 0x0
+
+    invoke-static {v2, v4}, Ljava/lang/Math;->max(II)I
+
+    move-result v2
+
+    invoke-virtual {v3, v0, v2}, Lbmod/CardBg;->setCut(Landroid/view/View;I)V
+
+    :done
+    return-void
+.end method
+"""
+bmod_dir = Path("work/dec/smali_classes6/bmod")
+(bmod_dir / "CardBg.smali").write_text(card_bg_smali, encoding="utf-8")
+(bmod_dir / "Card.smali").write_text(card_smali, encoding="utf-8")
+
+# Apply the card after the panel style, and resize it after each grid layout.
+replace_once(
+    dialog_smali,
+    "    invoke-virtual {v0, v1}, Landroid/view/View;->setClipToOutline(Z)V\n",
+    "    invoke-virtual {v0, v1}, Landroid/view/View;->setClipToOutline(Z)V\n\n"
+    "    invoke-static {v0}, Lbmod/Card;->style(Landroid/view/View;)V\n",
+)
+layout_super = "    invoke-super/range {p0 .. p5}, Landroidx/recyclerview/widget/RecyclerView;->onLayout(ZIIII)V\n"
+replace_once(
+    tab_list_smali,
+    layout_super,
+    layout_super + "\n    invoke-static {p0}, Lbmod/Card;->fit(Landroidx/recyclerview/widget/RecyclerView;)V\n",
+)
 
 print("Expanded group: grid reverseLayout disabled so cards start beneath header; stock close-button geometry restored; main_content reference preserved; dedicated shared toolbar frame uses address-pill surface and matching scroll motion; circular favicons and launcher icon setting retained.")
