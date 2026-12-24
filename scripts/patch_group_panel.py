@@ -545,56 +545,8 @@ hide_dist_start = pill_text.index(".method public static hideDist()F")
 hide_dist_end = pill_text.index(".end method", hide_dist_start) + len(".end method")
 pill_text = pill_text[:hide_dist_end] + "\n\n" + group_helper + pill_text[hide_dist_end:]
 
-# Drive the canonical bottom-row hide/show from the real web-page scroll callback.
-# Only call a transition when hidden state changes, so the 140ms animator is not restarted per frame.
-scroll_start = pill_text.index(".method public static onScroll(FF)V")
-scroll_end = pill_text.index(".end method", scroll_start)
-scroll_body = pill_text[scroll_start:scroll_end]
-if scroll_body.count("    .locals 4") != 1:
-    raise SystemExit("Pill.onScroll register count changed")
-scroll_body = scroll_body.replace("    .locals 4", "    .locals 5", 1)
-scroll_anchor = "    :try_start_0"
-if scroll_body.count(scroll_anchor) != 1:
-    raise SystemExit("Pill.onScroll last-scroll anchor changed")
-scroll_dispatch = """    sget-boolean v4, Lbmod/Pill;->sManual:Z
-
-    if-nez v4, :bmod_page_scroll_state_done
-
-    invoke-static {}, Lbmod/Pill;->pageScrollY()I
-
-    move-result v4
-
-    const/high16 v1, 0x41000000
-
-    invoke-static {v1}, Lbmod/Pill;->dp(F)I
-
-    move-result v1
-
-    if-le v4, v1, :bmod_page_scroll_show
-
-    sget-boolean v4, Lbmod/Pill;->sScrollHidden:Z
-
-    if-nez v4, :bmod_page_scroll_state_done
-
-    invoke-static {}, Lbmod/Pill;->hideByScroll()V
-
-    goto :bmod_page_scroll_state_done
-
-    :bmod_page_scroll_show
-    sget-boolean v4, Lbmod/Pill;->sScrollHidden:Z
-
-    if-eqz v4, :bmod_page_scroll_state_done
-
-    invoke-static {}, Lbmod/Pill;->showByScroll()V
-
-    :bmod_page_scroll_state_done
-"""
-scroll_body = scroll_body.replace(
-    scroll_anchor,
-    scroll_anchor + "\n\n" + scroll_dispatch,
-    1,
-)
-pill_text = pill_text[:scroll_start] + scroll_body + pill_text[scroll_end:]
+# Page scroll hide/show is added below (Card.pageScroll): it follows the scroll
+# direction, so the bar returns on any upward scroll, not only at the very top.
 
 # Copy the address pill's actual drawable recipe, not the generic glass helper.
 # This keeps the same theme/incognito fill, 22dp radius, stroke width/color,
@@ -752,12 +704,6 @@ if "Lbmod/Pill;->groupToolbarStyle()V" not in pill_check:
 theme_check = pill_check.split(".method static theme()V", 1)
 if len(theme_check) != 2 or "Lbmod/Pill;->groupToolbarStyle()V" not in theme_check[1].split(".end method", 1)[0]:
     raise SystemExit("Pill.theme does not reapply the address-pill surface to the group toolbar")
-scroll_method_check = pill_check.split(".method public static onScroll(FF)V", 1)
-if len(scroll_method_check) != 2:
-    raise SystemExit("Pill.onScroll was not found")
-scroll_method_body = scroll_method_check[1].split(".end method", 1)[0]
-if "Lbmod/Pill;->pageScrollY()I" not in scroll_method_body or "Lbmod/Pill;->hideByScroll()V" not in scroll_method_body or "Lbmod/Pill;->showByScroll()V" not in scroll_method_body:
-    raise SystemExit("Real page-scroll state is not connected to shared hide/show transitions")
 if ".method public static groupSurface(Landroid/view/View;)V" not in pill_check:
     raise SystemExit("Exact address-pill surface method is missing")
 
@@ -998,6 +944,7 @@ card_smali = """.class public Lbmod/Card;
     invoke-direct {v0}, Lbmod/CardBg;-><init>()V
 
     sget-boolean v1, Lbmod/Pill;->sIncog:Z
+
     if-eqz v1, :regular
 
     const v1, -0xaf3f3f0
@@ -1050,7 +997,6 @@ card_smali = """.class public Lbmod/Card;
     const/high16 v4, 0x3f800000
 
     invoke-static {v4}, Lbmod/Pill;->dp(F)I
-
     move-result v4
 
     invoke-virtual {v0, v4, v2}, Landroid/graphics/drawable/GradientDrawable;->setStroke(II)V
@@ -1679,5 +1625,229 @@ pill_hub, hub_count = re.subn(
 if hub_count != 1:
     raise SystemExit(f"Pill.glassClear changed, matches: {hub_count}")
 pill_smali.write_text(pill_hub, encoding="utf-8")
+
+# ---- Tab card close button: keep the cross centred in its circle ----
+# Pill.fixClose changes the padding without relaying the ImageView out, so the
+# image matrix keeps the old padding and the cross drifts down and right.
+pill_close = pill_smali.read_text(encoding="utf-8")
+pill_close, close_count = re.subn(
+    r"invoke-virtual \{v0\}, Landroid/widget/ImageView;->getPaddingLeft\(\)I"
+    r".*?invoke-virtual \{v0, v1, v1, v1, v1\}, Landroid/widget/ImageView;->setPadding\(IIII\)V"
+    r"\s*(?:\.line \d+\s*)*(:cond_\w+)\n",
+    r"\1\n\n    invoke-static {v0, v4}, Lbmod/Card;->centerGlyph(Landroid/widget/ImageView;I)V\n",
+    pill_close,
+    flags=re.S,
+)
+if close_count != 1:
+    raise SystemExit(f"Pill.fixClose padding code changed, matches: {close_count}")
+pill_smali.write_text(pill_close, encoding="utf-8")
+
+# ---- Tab long press: Brave asks for the menu twice, the second time closes
+# and reopens it. Ignore the repeat while the same menu is still on screen.
+longpress = Path("work/dec/smali_classes5/t8k.smali")
+longpress_text = longpress.read_text(encoding="utf-8")
+longpress_text, longpress_count = re.subn(
+    r"invoke-virtual(/range)? (\{[^}]*\}), Lqt2;->z\(Lm9m;IZ\)V",
+    r"invoke-static\1 \2, Lbmod/Card;->tabMenu(Lqt2;Lm9m;IZ)V",
+    longpress_text,
+)
+if longpress_count != 1:
+    raise SystemExit(f"Expected 1 tab menu call in t8k, found {longpress_count}")
+longpress.write_text(longpress_text, encoding="utf-8")
+
+card_text = card_path.read_text(encoding="utf-8").replace(
+    ".field private static sOn:Z\n",
+    ".field private static sOn:Z\n\n.field private static sMenuTab:I\n",
+    1,
+)
+card_path.write_text(card_text + """
+
+.method public static centerGlyph(Landroid/widget/ImageView;I)V
+    .locals 4
+
+    const/high16 v0, 0x41500000
+
+    invoke-static {v0}, Lbmod/Pill;->dp(F)I
+
+    move-result v0
+
+    sub-int v0, p1, v0
+
+    div-int/lit8 v0, v0, 0x2
+
+    const/4 v1, 0x0
+
+    invoke-static {v0, v1}, Ljava/lang/Math;->max(II)I
+
+    move-result v0
+
+    invoke-virtual {p0}, Landroid/view/View;->getPaddingLeft()I
+
+    move-result v1
+
+    if-ne v1, v0, :apply
+
+    invoke-virtual {p0}, Landroid/view/View;->getPaddingTop()I
+
+    move-result v1
+
+    if-ne v1, v0, :apply
+
+    invoke-virtual {p0}, Landroid/view/View;->getPaddingRight()I
+
+    move-result v1
+
+    if-ne v1, v0, :apply
+
+    invoke-virtual {p0}, Landroid/view/View;->getPaddingBottom()I
+
+    move-result v1
+
+    if-eq v1, v0, :done
+
+    :apply
+    invoke-virtual {p0, v0, v0, v0, v0}, Landroid/view/View;->setPadding(IIII)V
+
+    # A layout pass on the view itself rebuilds the image matrix.
+    invoke-virtual {p0}, Landroid/view/View;->getLeft()I
+
+    move-result v0
+
+    invoke-virtual {p0}, Landroid/view/View;->getTop()I
+
+    move-result v1
+
+    invoke-virtual {p0}, Landroid/view/View;->getRight()I
+
+    move-result v2
+
+    invoke-virtual {p0}, Landroid/view/View;->getBottom()I
+
+    move-result v3
+
+    invoke-virtual {p0, v0, v1, v2, v3}, Landroid/view/View;->layout(IIII)V
+
+    invoke-virtual {p0}, Landroid/view/View;->invalidate()V
+
+    :done
+    return-void
+.end method
+
+
+.method public static tabMenu(Lqt2;Lm9m;IZ)V
+    .locals 1
+
+    invoke-virtual {p0}, Lgzj;->s()Z
+
+    move-result v0
+
+    if-eqz v0, :show
+
+    sget v0, Lbmod/Card;->sMenuTab:I
+
+    if-eq v0, p2, :done
+
+    :show
+    invoke-virtual {p0, p1, p2, p3}, Lqt2;->z(Lm9m;IZ)V
+
+    sput p2, Lbmod/Card;->sMenuTab:I
+
+    :done
+    return-void
+.end method
+""", encoding="utf-8")
+
+# ---- Page scroll: hide on the way down, show on the way up ----
+pill_scroll = pill_smali.read_text(encoding="utf-8")
+pill_scroll, scroll_count = re.subn(
+    r"(\.method public static onScroll\(FF\)V\n\s*\.locals \d+\n)",
+    r"\1\n    invoke-static {}, Lbmod/Card;->pageScroll()V\n",
+    pill_scroll,
+)
+if scroll_count != 1:
+    raise SystemExit(f"Pill.onScroll changed, matches: {scroll_count}")
+pill_smali.write_text(pill_scroll, encoding="utf-8")
+
+card_text = card_path.read_text(encoding="utf-8").replace(
+    ".field private static sOn:Z\n",
+    ".field private static sOn:Z\n\n.field private static sAnchor:I\n",
+    1,
+)
+card_path.write_text(card_text + """
+
+# sAnchor is the turning point of the current scroll. 16dp away from it in the
+# other direction toggles the bar; the top of the page always shows it.
+.method public static pageScroll()V
+    .locals 4
+
+    sget-boolean v0, Lbmod/Pill;->sManual:Z
+
+    if-nez v0, :done
+
+    invoke-static {}, Lbmod/Pill;->pageScrollY()I
+
+    move-result v0
+
+    const/high16 v1, 0x41000000
+
+    invoke-static {v1}, Lbmod/Pill;->dp(F)I
+
+    move-result v1
+
+    sget-boolean v3, Lbmod/Pill;->sScrollHidden:Z
+
+    if-gt v0, v1, :scrolled
+
+    sput v0, Lbmod/Card;->sAnchor:I
+
+    if-eqz v3, :done
+
+    invoke-static {}, Lbmod/Pill;->showByScroll()V
+
+    return-void
+
+    :scrolled
+    const/high16 v1, 0x41800000
+
+    invoke-static {v1}, Lbmod/Pill;->dp(F)I
+
+    move-result v1
+
+    sget v2, Lbmod/Card;->sAnchor:I
+
+    sub-int v2, v0, v2
+
+    if-nez v3, :hidden
+
+    if-ltz v2, :move
+
+    if-le v2, v1, :done
+
+    sput v0, Lbmod/Card;->sAnchor:I
+
+    invoke-static {}, Lbmod/Pill;->hideByScroll()V
+
+    return-void
+
+    :hidden
+    if-gtz v2, :move
+
+    neg-int v2, v2
+
+    if-le v2, v1, :done
+
+    sput v0, Lbmod/Card;->sAnchor:I
+
+    invoke-static {}, Lbmod/Pill;->showByScroll()V
+
+    return-void
+
+    :move
+    sput v0, Lbmod/Card;->sAnchor:I
+
+    :done
+    return-void
+.end method
+""", encoding="utf-8")
 
 print("Expanded group: grid reverseLayout disabled so cards start beneath header; stock close-button geometry restored; main_content reference preserved; dedicated shared toolbar frame uses address-pill surface and matching scroll motion; circular favicons and launcher icon setting retained.")
