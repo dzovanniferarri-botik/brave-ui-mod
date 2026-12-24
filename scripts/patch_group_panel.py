@@ -421,9 +421,7 @@ group_text = group_text.replace(
     field_anchor,
     field_anchor
     + "\n\n"
-    + ".field public bmodGroupSurface:Landroid/view/ViewGroup;"
-    + "\n\n"
-    + ".field public bmodGroupHidden:Z",
+    + ".field public bmodGroupSurface:Landroid/view/ViewGroup;",
     1,
 )
 
@@ -470,23 +468,6 @@ if finish_body.count(finish_anchor) != 1:
 finish_body = finish_body.replace(finish_anchor, finish_runtime + finish_anchor, 1)
 group_text = on_finish[0] + ".method public final onFinishInflate()V" + finish_body + ".end method" + finish_tail
 
-on_layout = group_text.split(".method public final onLayout(ZIIII)V", 1)
-if len(on_layout) != 2:
-    raise SystemExit("TabGroupUiToolbarView.onLayout was not found")
-layout_body, layout_tail = on_layout[1].split(".end method", 1)
-if layout_body.count("    .locals 0") != 1:
-    raise SystemExit("TabGroupUiToolbarView.onLayout local register count changed")
-layout_body = layout_body.replace("    .locals 0", "    .locals 1", 1)
-layout_anchor = "    invoke-super/range {p0 .. p5}, Landroid/widget/FrameLayout;->onLayout(ZIIII)V"
-if layout_body.count(layout_anchor) != 1:
-    raise SystemExit("TabGroupUiToolbarView superclass layout call changed")
-layout_body = layout_body.replace(
-    layout_anchor,
-    layout_anchor + "\n\n    invoke-static {}, Lbmod/Pill;->groupIsScrollHidden()Z\n\n    move-result v0\n\n    if-eqz v0, :bmod_group_layout_state_done\n\n    const/4 v0, 0x1\n\n    invoke-virtual {p0, v0}, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->animateWithPill(Z)V\n\n    :bmod_group_layout_state_done",
-    1,
-)
-group_text = on_layout[0] + ".method public final onLayout(ZIIII)V" + layout_body + ".end method" + layout_tail
-
 position_method = """
 .method public final bmodApplyPillGlass()V
     .locals 2
@@ -502,121 +483,6 @@ position_method = """
     invoke-virtual {v0, v1}, Landroid/view/View;->setClipToOutline(Z)V
 
     :bmod_group_style_done
-    return-void
-.end method
-
-
-.method public final animateWithPill(Z)V
-    .locals 4
-
-    iget-boolean v0, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodGroupHidden:Z
-
-    if-eqz p1, :bmod_group_check_show
-
-    if-nez v0, :bmod_group_animate_done
-
-    goto :bmod_group_animate_change
-
-    :bmod_group_check_show
-    if-eqz v0, :bmod_group_animate_done
-
-    :bmod_group_animate_change
-    iget-object v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodGroupSurface:Landroid/view/ViewGroup;
-
-    if-eqz v1, :bmod_group_animate_done
-
-    if-eqz p1, :bmod_group_animate_show
-
-    const/4 v0, 0x1
-
-    iput-boolean v0, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodGroupHidden:Z
-
-    const/4 v0, 0x0
-
-    invoke-virtual {p0, v0}, Landroid/view/View;->setClickable(Z)V
-
-    invoke-virtual {v1, v0}, Landroid/view/View;->setClickable(Z)V
-
-    invoke-virtual {v1}, Landroid/view/View;->animate()Landroid/view/ViewPropertyAnimator;
-
-    move-result-object v2
-
-    invoke-virtual {v2}, Landroid/view/ViewPropertyAnimator;->cancel()V
-
-    invoke-virtual {v1}, Landroid/view/View;->animate()Landroid/view/ViewPropertyAnimator;
-
-    move-result-object v2
-
-    invoke-static {}, Lbmod/Pill;->groupHideDistance()F
-
-    move-result v3
-
-    invoke-virtual {v2, v3}, Landroid/view/ViewPropertyAnimator;->translationY(F)Landroid/view/ViewPropertyAnimator;
-
-    move-result-object v2
-
-    const-wide/16 v0, 0x8c
-
-    invoke-virtual {v2, v0, v1}, Landroid/view/ViewPropertyAnimator;->setDuration(J)Landroid/view/ViewPropertyAnimator;
-
-    move-result-object v2
-
-    sget-object v0, Lbmod/Pill;->EASE:Landroid/animation/TimeInterpolator;
-
-    invoke-virtual {v2, v0}, Landroid/view/ViewPropertyAnimator;->setInterpolator(Landroid/animation/TimeInterpolator;)Landroid/view/ViewPropertyAnimator;
-
-    move-result-object v2
-
-    invoke-virtual {v2}, Landroid/view/ViewPropertyAnimator;->start()V
-
-    return-void
-
-    :bmod_group_animate_show
-    const/4 v0, 0x0
-
-    iput-boolean v0, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodGroupHidden:Z
-
-    invoke-virtual {v1, v0}, Landroid/view/View;->setVisibility(I)V
-
-    const/4 v0, 0x1
-
-    invoke-virtual {p0, v0}, Landroid/view/View;->setClickable(Z)V
-
-    invoke-virtual {v1, v0}, Landroid/view/View;->setClickable(Z)V
-
-    invoke-virtual {v1}, Landroid/view/View;->animate()Landroid/view/ViewPropertyAnimator;
-
-    move-result-object v2
-
-    invoke-virtual {v2}, Landroid/view/ViewPropertyAnimator;->cancel()V
-
-    invoke-virtual {v1}, Landroid/view/View;->animate()Landroid/view/ViewPropertyAnimator;
-
-    move-result-object v2
-
-    const/4 v3, 0x0
-
-    invoke-virtual {v2, v3}, Landroid/view/ViewPropertyAnimator;->translationY(F)Landroid/view/ViewPropertyAnimator;
-
-    move-result-object v2
-
-    const-wide/16 v0, 0x8c
-
-    invoke-virtual {v2, v0, v1}, Landroid/view/ViewPropertyAnimator;->setDuration(J)Landroid/view/ViewPropertyAnimator;
-
-    move-result-object v2
-
-    sget-object v0, Lbmod/Pill;->EASE:Landroid/animation/TimeInterpolator;
-
-    invoke-virtual {v2, v0}, Landroid/view/ViewPropertyAnimator;->setInterpolator(Landroid/animation/TimeInterpolator;)Landroid/view/ViewPropertyAnimator;
-
-    move-result-object v2
-
-    invoke-virtual {v2}, Landroid/view/ViewPropertyAnimator;->start()V
-
-    return-void
-
-    :bmod_group_animate_done
     return-void
 .end method
 """
@@ -644,63 +510,6 @@ if ".field public static sGroupToolbar:Ljava/lang/ref/WeakReference;" not in pil
         1,
     )
 group_helper = """
-.method public static groupIsScrollHidden()Z
-    .locals 1
-
-    sget-boolean v0, Lbmod/Pill;->sScrollHidden:Z
-
-    return v0
-.end method
-
-
-.method public static groupHideDistance()F
-    .locals 1
-
-    sget-object v0, Lbmod/Pill;->sRow:Landroid/widget/LinearLayout;
-
-    if-eqz v0, :bmod_group_distance_fallback
-
-    invoke-static {}, Lbmod/Pill;->hideDist()F
-
-    move-result v0
-
-    return v0
-
-    :bmod_group_distance_fallback
-    const/high16 v0, 0x428c0000
-
-    invoke-static {v0}, Lbmod/Pill;->dp(F)I
-
-    move-result v0
-
-    int-to-float v0, v0
-
-    return v0
-.end method
-
-
-.method static groupToolbar(Z)V
-    .locals 1
-
-    sget-object v0, Lbmod/Pill;->sGroupToolbar:Ljava/lang/ref/WeakReference;
-
-    if-eqz v0, :bmod_group_dispatch_done
-
-    invoke-virtual {v0}, Ljava/lang/ref/WeakReference;->get()Ljava/lang/Object;
-
-    move-result-object v0
-
-    if-eqz v0, :bmod_group_dispatch_done
-
-    check-cast v0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;
-
-    invoke-virtual {v0, p0}, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->animateWithPill(Z)V
-
-    :bmod_group_dispatch_done
-    return-void
-.end method
-
-
 .method static groupToolbarStyle()V
     .locals 1
 
@@ -725,32 +534,6 @@ group_helper = """
 hide_dist_start = pill_text.index(".method public static hideDist()F")
 hide_dist_end = pill_text.index(".end method", hide_dist_start) + len(".end method")
 pill_text = pill_text[:hide_dist_end] + "\n\n" + group_helper + pill_text[hide_dist_end:]
-
-hide_start = pill_text.index(".method static hideByScroll()V")
-hide_end = pill_text.index(".end method", hide_start)
-hide_body = pill_text[hide_start:hide_end]
-hide_state = "    sput-boolean v3, Lbmod/Pill;->sScrollHidden:Z"
-if hide_body.count(hide_state) != 1:
-    raise SystemExit("Pill.hideByScroll state transition changed")
-hide_body = hide_body.replace(
-    hide_state,
-    hide_state + "\n\n    invoke-static {v3}, Lbmod/Pill;->groupToolbar(Z)V",
-    1,
-)
-pill_text = pill_text[:hide_start] + hide_body + pill_text[hide_end:]
-
-show_start = pill_text.index(".method static showByScroll()V")
-show_end = pill_text.index(".end method", show_start)
-show_body = pill_text[show_start:show_end]
-show_anchor = "    const/4 v3, 0x0\n\n    const/4 v2, 0x0"
-if show_body.count(show_anchor) != 1:
-    raise SystemExit("Pill.showByScroll entry point changed")
-show_body = show_body.replace(
-    show_anchor,
-    show_anchor + "\n\n    invoke-static {v3}, Lbmod/Pill;->groupToolbar(Z)V",
-    1,
-)
-pill_text = pill_text[:show_start] + show_body + pill_text[show_end:]
 
 # Drive the canonical bottom-row hide/show from the real web-page scroll callback.
 # Only call a transition when hidden state changes, so the 140ms animator is not restarted per frame.
@@ -937,8 +720,6 @@ if "bringToFront()V" in group_check or "setElevation(F)V" in group_check:
     raise SystemExit("The group toolbar root must not be raised above the address bar")
 if "Lbmod/Pill;->sScrollHidden:Z" in group_check:
     raise SystemExit("TabGroupUiToolbarView must not access Pill's private scroll field")
-if "Lbmod/Pill;->groupIsScrollHidden()Z" not in group_check:
-    raise SystemExit("Group toolbar does not use the safe public scroll-state bridge")
 style_method_check = group_check.split(".method public final bmodApplyPillGlass()V", 1)
 if len(style_method_check) != 2:
     raise SystemExit("Visible group toolbar style method is missing")
@@ -955,26 +736,12 @@ if "View;->getParent()Landroid/view/ViewParent;" not in finish_method_body or "i
     raise SystemExit("Toolbar animation target is not stored separately from Chromium's main_content")
 if "iput-object v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->z:Landroid/view/ViewGroup;" in finish_method_body:
     raise SystemExit("TabGroupUiToolbarView.z must keep its stock main_content reference")
-animate_check = group_check.split(".method public final animateWithPill(Z)V", 1)
-if len(animate_check) != 2:
-    raise SystemExit("Group toolbar scroll animation is missing")
-animate_body = animate_check[1].split(".end method", 1)[0]
-if "groupHideDistance()F" not in animate_body:
-    raise SystemExit("Group toolbar does not use the address-pill hide distance")
-if "ViewPropertyAnimator;->alpha(F)" in animate_body:
-    raise SystemExit("Group toolbar must match the address pill's translation-only scroll motion")
 pill_check = pill_smali.read_text(encoding="utf-8")
-if ".method public static groupIsScrollHidden()Z" not in pill_check or ".method public static groupHideDistance()F" not in pill_check:
-    raise SystemExit("Public group-toolbar state/distance bridges are missing")
 if "Lbmod/Pill;->groupToolbarStyle()V" not in pill_check:
     raise SystemExit("Group-toolbar style is not refreshed after theme changes")
 theme_check = pill_check.split(".method static theme()V", 1)
 if len(theme_check) != 2 or "Lbmod/Pill;->groupToolbarStyle()V" not in theme_check[1].split(".end method", 1)[0]:
     raise SystemExit("Pill.theme does not reapply the address-pill surface to the group toolbar")
-for transition in ("hideByScroll()V", "showByScroll()V"):
-    method_parts = pill_check.split(".method static " + transition, 1)
-    if len(method_parts) != 2 or "Lbmod/Pill;->groupToolbar(Z)V" not in method_parts[1].split(".end method", 1)[0]:
-        raise SystemExit("Group toolbar is not driven by bottom-controls " + transition)
 scroll_method_check = pill_check.split(".method public static onScroll(FF)V", 1)
 if len(scroll_method_check) != 2:
     raise SystemExit("Pill.onScroll was not found")
@@ -1230,8 +997,7 @@ card_smali = """.class public Lbmod/Card;
 
     goto :apply
 
-    :regular
-    invoke-virtual {p0}, Landroid/view/View;->getResources()Landroid/content/res/Resources;
+    :regular    invoke-virtual {p0}, Landroid/view/View;->getResources()Landroid/content/res/Resources;
 
     move-result-object v1
 
@@ -1290,6 +1056,37 @@ card_smali = """.class public Lbmod/Card;
 .end method
 
 
+.method private static clearHeader(Landroid/view/View;)V
+    .locals 3
+
+    check-cast p0, Landroid/view/ViewGroup;
+
+    const/4 v0, 0x0
+
+    invoke-virtual {p0, v0}, Landroid/view/ViewGroup;->getChildAt(I)Landroid/view/View;
+
+    move-result-object v1
+
+    :next
+    instance-of v2, v1, Landroid/view/ViewGroup;
+
+    if-eqz v2, :done
+
+    invoke-virtual {v1, v0}, Landroid/view/View;->setBackgroundColor(I)V
+
+    check-cast v1, Landroid/view/ViewGroup;
+
+    invoke-virtual {v1, v0}, Landroid/view/ViewGroup;->getChildAt(I)Landroid/view/View;
+
+    move-result-object v1
+
+    goto :next
+
+    :done
+    return-void
+.end method
+
+
 .method public static fit(Landroidx/recyclerview/widget/RecyclerView;)V
     .locals 8
 
@@ -1316,13 +1113,47 @@ card_smali = """.class public Lbmod/Card;
 
     move-object v0, v2
 
+    invoke-virtual {v0}, Landroid/view/View;->getId()I
+
+    move-result v3
+
+    const v4, 0x7f010536
+
+    if-ne v3, v4, :up
+
+    # Found dialog_container_view: restore the card if something removed it.
     invoke-virtual {v0}, Landroid/view/View;->getBackground()Landroid/graphics/drawable/Drawable;
 
     move-result-object v3
 
     instance-of v4, v3, Lbmod/CardBg;
 
-    if-eqz v4, :up
+    if-nez v4, :have_card
+
+    invoke-static {v0}, Lbmod/Card;->style(Landroid/view/View;)V
+
+    invoke-virtual {v0}, Landroid/view/View;->getBackground()Landroid/graphics/drawable/Drawable;
+
+    move-result-object v3
+
+    :have_card
+    # Only inside the group dialog: keep the grid and its frames transparent.
+    move-object v4, p0
+
+    const/4 v5, 0x0
+
+    :wipe
+    invoke-virtual {v4, v5}, Landroid/view/View;->setBackgroundColor(I)V
+
+    invoke-virtual {v4}, Landroid/view/View;->getParent()Landroid/view/ViewParent;
+
+    move-result-object v4
+
+    check-cast v4, Landroid/view/View;
+
+    if-ne v4, v0, :wipe
+
+    invoke-static {v0}, Lbmod/Card;->clearHeader(Landroid/view/View;)V
 
     check-cast v3, Lbmod/CardBg;
 
@@ -1409,93 +1240,388 @@ replace_once(
     layout_super + "\n    invoke-static {p0}, Lbmod/Card;->fit(Landroidx/recyclerview/widget/RecyclerView;)V\n",
 )
 
-# ---- Page: address bar sits above the group panel, never under it ----
-card_path = bmod_dir / "Card.smali"
-card_path.write_text(card_path.read_text(encoding="utf-8") + """
+# ---- Page: the group strip lives inside the address bar block ----
+# Brave's tab group mediator (lmj) is the only owner of "is this tab grouped".
+# Record its answer and keep the native bottom container closed; the strip
+# itself is moved into Pill's bar, under the address row.
+mediator = Path("work/dec/smali_classes5/lmj.smali")
+mediator_text = mediator.read_text(encoding="utf-8")
+mediator_text, mediator_count = re.subn(
+    r"invoke-virtual(/range)? (\{[^}]*\}), Lsb2;->o\(Z\)V",
+    r"invoke-static\1 \2, Lbmod/Card;->group(Lsb2;Z)V",
+    mediator_text,
+)
+if mediator_count != 3:
+    raise SystemExit(f"Expected 3 group visibility calls in lmj, found {mediator_count}")
+mediator.write_text(mediator_text, encoding="utf-8")
 
-# Bottom margin of the address row: the stock value, or enough to clear the
-# visible group panel plus an 8dp gap. Scroll translation is ignored.
+controls = Path("work/dec/smali_classes5/sb2.smali")
+controls_text = controls.read_text(encoding="utf-8")
+controls_text, controls_count = re.subn(
+    r"(\.method [^\n]*\bo\(Z\)V\n\s*\.locals \d+\n)",
+    r"\1\n    const/4 p1, 0x0\n",
+    controls_text,
+)
+if controls_count != 1:
+    raise SystemExit(f"Bottom controls visibility method changed, matches: {controls_count}")
+controls.write_text(controls_text, encoding="utf-8")
+
+card_path = bmod_dir / "Card.smali"
+card_text = card_path.read_text(encoding="utf-8").replace(
+    ".super Ljava/lang/Object;\n",
+    """.super Ljava/lang/Object;
+
+.implements Landroid/view/ViewTreeObserver$OnPreDrawListener;
+
+
+.field private static sOn:Z
+
+.field private static sWatched:Landroid/widget/FrameLayout;
+
+
+.method public constructor <init>()V
+    .locals 0
+
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+
+    return-void
+.end method
+""",
+    1,
+)
+card_path.write_text(card_text + """
+
+.method public static group(Lsb2;Z)V
+    .locals 1
+
+    sput-boolean p1, Lbmod/Card;->sOn:Z
+
+    const/4 v0, 0x0
+
+    invoke-virtual {p0, v0}, Lsb2;->o(Z)V
+
+    invoke-static {}, Lbmod/Card;->attach()V
+
+    sget-object v0, Lbmod/Pill;->sBar:Landroid/widget/FrameLayout;
+
+    if-eqz v0, :done
+
+    invoke-virtual {v0}, Landroid/view/View;->requestLayout()V
+
+    :done
+    return-void
+.end method
+
+
+.method private static attach()V
+    .locals 3
+
+    sget-object v0, Lbmod/Pill;->sBar:Landroid/widget/FrameLayout;
+
+    if-eqz v0, :done
+
+    sget-object v1, Lbmod/Card;->sWatched:Landroid/widget/FrameLayout;
+
+    if-eq v0, v1, :done
+
+    sput-object v0, Lbmod/Card;->sWatched:Landroid/widget/FrameLayout;
+
+    invoke-virtual {v0}, Landroid/view/View;->getViewTreeObserver()Landroid/view/ViewTreeObserver;
+
+    move-result-object v1
+
+    new-instance v2, Lbmod/Card;
+
+    invoke-direct {v2}, Lbmod/Card;-><init>()V
+
+    invoke-virtual {v1, v2}, Landroid/view/ViewTreeObserver;->addOnPreDrawListener(Landroid/view/ViewTreeObserver$OnPreDrawListener;)V
+
+    :done
+    return-void
+.end method
+
+
+.method public onPreDraw()Z
+    .locals 1
+
+    invoke-static {}, Lbmod/Card;->sync()V
+
+    const/4 v0, 0x1
+
+    return v0
+.end method
+
+
+# Bottom margin of the address row. Grouped tab: the stock 34dp gap becomes
+# 8dp + 48dp strip + 8dp.
 .method public static lift(I)I
-    .locals 6
+    .locals 1
+
+    invoke-static {}, Lbmod/Card;->attach()V
+
+    sget-boolean v0, Lbmod/Card;->sOn:Z
+
+    if-eqz v0, :stock
 
     sget-object v0, Lbmod/Pill;->sGroupToolbar:Ljava/lang/ref/WeakReference;
 
     if-eqz v0, :stock
 
-    invoke-virtual {v0}, Ljava/lang/ref/WeakReference;->get()Ljava/lang/Object;
+    const/high16 v0, 0x41f00000
 
-    move-result-object v0
+    invoke-static {v0}, Lbmod/Pill;->dp(F)I
 
-    check-cast v0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;
+    move-result v0
 
-    if-eqz v0, :stock
-
-    iget-object v0, v0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodGroupSurface:Landroid/view/ViewGroup;
-
-    if-eqz v0, :stock
-
-    invoke-virtual {v0}, Landroid/view/View;->isShown()Z
-
-    move-result v1
-
-    if-eqz v1, :stock
-
-    invoke-virtual {v0}, Landroid/view/View;->getHeight()I
-
-    move-result v1
-
-    if-eqz v1, :stock
-
-    sget-object v1, Lbmod/Pill;->sBar:Landroid/widget/FrameLayout;
-
-    if-eqz v1, :stock
-
-    const/4 v2, 0x2
-
-    new-array v2, v2, [I
-
-    const/4 v3, 0x1
-
-    invoke-virtual {v1, v2}, Landroid/view/View;->getLocationInWindow([I)V
-
-    aget v4, v2, v3
-
-    invoke-virtual {v1}, Landroid/view/View;->getHeight()I
-
-    move-result v5
-
-    add-int/2addr v4, v5
-
-    invoke-virtual {v0, v2}, Landroid/view/View;->getLocationInWindow([I)V
-
-    aget v5, v2, v3
-
-    invoke-virtual {v0}, Landroid/view/View;->getTranslationY()F
-
-    move-result v1
-
-    float-to-int v1, v1
-
-    sub-int/2addr v5, v1
-
-    sub-int/2addr v4, v5
-
-    if-lez v4, :stock
-
-    const/high16 v1, 0x41000000
-
-    invoke-static {v1}, Lbmod/Pill;->dp(F)I
-
-    move-result v1
-
-    add-int/2addr v4, v1
-
-    invoke-static {p0, v4}, Ljava/lang/Math;->max(II)I
-
-    move-result p0
+    add-int/2addr p0, v0
 
     :stock
     return p0
+.end method
+
+
+# Runs before every frame, so the strip follows each movement and fade of the row.
+.method private static sync()V
+    .locals 8
+
+    sget-object v0, Lbmod/Pill;->sBar:Landroid/widget/FrameLayout;
+
+    if-eqz v0, :done
+
+    sget-object v1, Lbmod/Pill;->sRow:Landroid/widget/LinearLayout;
+
+    if-eqz v1, :done
+
+    sget-object v2, Lbmod/Pill;->sGroupToolbar:Ljava/lang/ref/WeakReference;
+
+    if-eqz v2, :done
+
+    invoke-virtual {v2}, Ljava/lang/ref/WeakReference;->get()Ljava/lang/Object;
+
+    move-result-object v2
+
+    check-cast v2, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;
+
+    if-eqz v2, :done
+
+    iget-object v3, v2, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->bmodGroupSurface:Landroid/view/ViewGroup;
+
+    if-eqz v3, :done
+
+    invoke-virtual {v3}, Landroid/view/View;->getParent()Landroid/view/ViewParent;
+
+    move-result-object v4
+
+    if-eq v4, v0, :placed
+
+    invoke-virtual {v2}, Landroid/view/View;->getRootView()Landroid/view/View;
+
+    move-result-object v2
+
+    invoke-virtual {v0}, Landroid/view/View;->getRootView()Landroid/view/View;
+
+    move-result-object v5
+
+    if-ne v2, v5, :done
+
+    if-eqz v4, :add
+
+    check-cast v4, Landroid/view/ViewGroup;
+
+    invoke-virtual {v4, v3}, Landroid/view/ViewGroup;->removeView(Landroid/view/View;)V
+
+    :add
+    new-instance v4, Landroid/widget/FrameLayout$LayoutParams;
+
+    const/high16 v5, 0x42400000
+
+    invoke-static {v5}, Lbmod/Pill;->dp(F)I
+
+    move-result v5
+
+    const/4 v6, -0x1
+
+    const/16 v7, 0x50
+
+    invoke-direct {v4, v6, v5, v7}, Landroid/widget/FrameLayout$LayoutParams;-><init>(III)V
+
+    invoke-virtual {v0, v3, v4}, Landroid/view/ViewGroup;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
+
+    invoke-static {v3}, Lbmod/Pill;->groupSurface(Landroid/view/View;)V
+
+    const/4 v4, 0x1
+
+    invoke-virtual {v3, v4}, Landroid/view/View;->setClipToOutline(Z)V
+
+    :placed
+    const/16 v2, 0x8
+
+    sget-boolean v4, Lbmod/Card;->sOn:Z
+
+    if-eqz v4, :visibility
+
+    invoke-virtual {v1}, Landroid/view/View;->getVisibility()I
+
+    move-result v4
+
+    if-nez v4, :visibility
+
+    const/4 v2, 0x0
+
+    :visibility
+    invoke-virtual {v3, v2}, Landroid/view/View;->setVisibility(I)V
+
+    if-nez v2, :done
+
+    invoke-virtual {v1}, Landroid/view/View;->getTranslationY()F
+
+    move-result v2
+
+    invoke-virtual {v3, v2}, Landroid/view/View;->setTranslationY(F)V
+
+    invoke-virtual {v1}, Landroid/view/View;->getAlpha()F
+
+    move-result v2
+
+    invoke-virtual {v3, v2}, Landroid/view/View;->setAlpha(F)V
+
+    invoke-virtual {v1}, Landroid/view/View;->getLayoutParams()Landroid/view/ViewGroup$LayoutParams;
+
+    move-result-object v2
+
+    check-cast v2, Landroid/view/ViewGroup$MarginLayoutParams;
+
+    invoke-virtual {v3}, Landroid/view/View;->getLayoutParams()Landroid/view/ViewGroup$LayoutParams;
+
+    move-result-object v4
+
+    check-cast v4, Landroid/view/ViewGroup$MarginLayoutParams;
+
+    iget v5, v2, Landroid/view/ViewGroup$MarginLayoutParams;->bottomMargin:I
+
+    iget v6, v4, Landroid/view/ViewGroup$LayoutParams;->height:I
+
+    sub-int/2addr v5, v6
+
+    const/high16 v6, 0x41000000
+
+    invoke-static {v6}, Lbmod/Pill;->dp(F)I
+
+    move-result v6
+
+    sub-int/2addr v5, v6
+
+    if-gez v5, :bottom_ok
+
+    const/4 v5, 0x0
+
+    :bottom_ok
+    iget v6, v2, Landroid/view/ViewGroup$MarginLayoutParams;->leftMargin:I
+
+    invoke-virtual {v1}, Landroid/view/View;->getPaddingLeft()I
+
+    move-result v7
+
+    add-int/2addr v6, v7
+
+    iget v7, v2, Landroid/view/ViewGroup$MarginLayoutParams;->rightMargin:I
+
+    invoke-virtual {v1}, Landroid/view/View;->getPaddingRight()I
+
+    move-result v0
+
+    add-int/2addr v7, v0
+
+    iget v0, v4, Landroid/view/ViewGroup$MarginLayoutParams;->bottomMargin:I
+
+    if-ne v0, v5, :apply
+
+    iget v0, v4, Landroid/view/ViewGroup$MarginLayoutParams;->leftMargin:I
+
+    if-ne v0, v6, :apply
+
+    iget v0, v4, Landroid/view/ViewGroup$MarginLayoutParams;->rightMargin:I
+
+    if-eq v0, v7, :colors
+
+    :apply
+    iput v5, v4, Landroid/view/ViewGroup$MarginLayoutParams;->bottomMargin:I
+
+    iput v6, v4, Landroid/view/ViewGroup$MarginLayoutParams;->leftMargin:I
+
+    iput v7, v4, Landroid/view/ViewGroup$MarginLayoutParams;->rightMargin:I
+
+    invoke-virtual {v3, v4}, Landroid/view/View;->setLayoutParams(Landroid/view/ViewGroup$LayoutParams;)V
+
+    :colors
+    const/4 v0, 0x3
+
+    invoke-static {v3, v0}, Lbmod/Card;->wipe(Landroid/view/View;I)V
+
+    :done
+    return-void
+.end method
+
+
+# Brave paints the strip content with a flat colour that would hide the
+# translucent surface behind it.
+.method private static wipe(Landroid/view/View;I)V
+    .locals 4
+
+    invoke-virtual {p0}, Landroid/view/View;->getBackground()Landroid/graphics/drawable/Drawable;
+
+    move-result-object v0
+
+    instance-of v1, v0, Landroid/graphics/drawable/ColorDrawable;
+
+    if-eqz v1, :kids
+
+    check-cast v0, Landroid/graphics/drawable/ColorDrawable;
+
+    invoke-virtual {v0}, Landroid/graphics/drawable/ColorDrawable;->getColor()I
+
+    move-result v0
+
+    if-eqz v0, :kids
+
+    const/4 v0, 0x0
+
+    invoke-virtual {p0, v0}, Landroid/view/View;->setBackgroundColor(I)V
+
+    :kids
+    if-lez p1, :done
+
+    instance-of v0, p0, Landroid/view/ViewGroup;
+
+    if-eqz v0, :done
+
+    move-object v0, p0
+
+    check-cast v0, Landroid/view/ViewGroup;
+
+    invoke-virtual {v0}, Landroid/view/ViewGroup;->getChildCount()I
+
+    move-result v1
+
+    const/4 v2, 0x0
+
+    add-int/lit8 p1, p1, -0x1
+
+    :next
+    if-ge v2, v1, :done
+
+    invoke-virtual {v0, v2}, Landroid/view/ViewGroup;->getChildAt(I)Landroid/view/View;
+
+    move-result-object v3
+
+    invoke-static {v3, p1}, Lbmod/Card;->wipe(Landroid/view/View;I)V
+
+    add-int/lit8 v2, v2, 0x1
+
+    goto :next
+
+    :done
+    return-void
 .end method
 """, encoding="utf-8")
 
@@ -1513,11 +1639,35 @@ body = body.replace(
 )
 pill_smali.write_text(pill_now[:start] + body + pill_now[end:], encoding="utf-8")
 
-# The stock top shadow draws a full-width strip behind the rounded group panel.
+# The stock top shadow draws a full-width strip at the bottom of the page.
 replace_once(
     LAYOUT / "APKTOOL_RENAMED_0x7f0e00e8.xml",
     'n0:id="@id/bottom_container_top_shadow"',
     'n0:id="@id/bottom_container_top_shadow" n0:alpha="0.0"',
 )
+
+# The tab switcher cleanup (Pill.glassClear) strips the background of every
+# wide view, including the group card. Leave the card and its subtree alone.
+pill_hub = pill_smali.read_text(encoding="utf-8")
+pill_hub, hub_count = re.subn(
+    r"(\.method static glassClear\(Landroid/view/View;II\)V\n\s*\.locals \d+\n)",
+    r"""\1
+    invoke-virtual {p0}, Landroid/view/View;->getId()I
+
+    move-result v0
+
+    const v1, 0x7f010536
+
+    if-ne v0, v1, :bmod_not_group_card
+
+    return-void
+
+    :bmod_not_group_card
+""",
+    pill_hub,
+)
+if hub_count != 1:
+    raise SystemExit(f"Pill.glassClear changed, matches: {hub_count}")
+pill_smali.write_text(pill_hub, encoding="utf-8")
 
 print("Expanded group: grid reverseLayout disabled so cards start beneath header; stock close-button geometry restored; main_content reference preserved; dedicated shared toolbar frame uses address-pill surface and matching scroll motion; circular favicons and launcher icon setting retained.")
