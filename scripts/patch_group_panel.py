@@ -1850,4 +1850,98 @@ card_path.write_text(card_text + """
 .end method
 """, encoding="utf-8")
 
+# Root of the blink: when the finger lifts, the tab list's clearView posts a
+# runnable (jgj) that removes the card and adds it back. The menu is anchored to
+# that card, so it closes and is then opened again. Skip it while a menu is open.
+def method_body(text, header_pattern, label):
+    found = re.search(r"\.method [^\n]*" + header_pattern + r".*?\.end method", text, re.S)
+    if found is None:
+        raise SystemExit(f"Method not found: {label}")
+    return found
+
+reattach = Path("work/dec/smali_classes5/jgj.smali")
+reattach_text = reattach.read_text(encoding="utf-8")
+reattach_text, reattach_count = re.subn(
+    r"(\.method [^\n]*\brun\(\)V\n\s*\.locals [1-9]\d*\n)",
+    r"""\1
+    invoke-static {}, Lbmod/Card;->keepMenu()Z
+
+    move-result v0
+
+    if-eqz v0, :bmod_reattach
+
+    return-void
+
+    :bmod_reattach
+""",
+    reattach_text,
+)
+if reattach_count != 1:
+    raise SystemExit(f"Card reattach runnable changed, matches: {reattach_count}")
+reattach.write_text(reattach_text, encoding="utf-8")
+
+# Remember the group card menu too.
+longpress_text = longpress.read_text(encoding="utf-8")
+show = method_body(longpress_text, r"\bd\(ILandroid/view/View;\)Lggj;", "t8k.d")
+show_body, group_count = re.subn(
+    r"invoke-virtual(/range)? (\{[^}]*\}), Lgzj;->k\(\)V",
+    r"invoke-static\1 \2, Lbmod/Card;->groupMenu(Lgzj;)V",
+    show.group(0),
+)
+if group_count != 1:
+    raise SystemExit(f"Expected 1 group menu reset in t8k.d, found {group_count}")
+longpress.write_text(
+    longpress_text[:show.start()] + show_body + longpress_text[show.end():], encoding="utf-8"
+)
+
+card_text = card_path.read_text(encoding="utf-8").replace(
+    ".field private static sOn:Z\n",
+    ".field private static sOn:Z\n\n.field private static sMenu:Lgzj;\n",
+    1,
+).replace(
+    """    :show
+    invoke-virtual {p0, p1, p2, p3}, Lqt2;->z(Lm9m;IZ)V
+""",
+    """    :show
+    sput-object p0, Lbmod/Card;->sMenu:Lgzj;
+
+    invoke-virtual {p0, p1, p2, p3}, Lqt2;->z(Lm9m;IZ)V
+""",
+    1,
+)
+if "sput-object p0, Lbmod/Card;->sMenu:Lgzj;" not in card_text:
+    raise SystemExit("Tab menu wrapper did not record the menu")
+card_path.write_text(card_text + """
+
+.method public static groupMenu(Lgzj;)V
+    .locals 0
+
+    sput-object p0, Lbmod/Card;->sMenu:Lgzj;
+
+    invoke-virtual {p0}, Lgzj;->k()V
+
+    return-void
+.end method
+
+
+.method public static keepMenu()Z
+    .locals 1
+
+    sget-object v0, Lbmod/Card;->sMenu:Lgzj;
+
+    if-eqz v0, :closed
+
+    invoke-virtual {v0}, Lgzj;->s()Z
+
+    move-result v0
+
+    return v0
+
+    :closed
+    const/4 v0, 0x0
+
+    return v0
+.end method
+""", encoding="utf-8")
+
 print("Expanded group: grid reverseLayout disabled so cards start beneath header; stock close-button geometry restored; main_content reference preserved; dedicated shared toolbar frame uses address-pill surface and matching scroll motion; circular favicons and launcher icon setting retained.")
