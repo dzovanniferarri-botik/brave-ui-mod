@@ -711,6 +711,23 @@ group_surface_method = """
 if "Lbmod/Pill;->groupSurface(Landroid/view/View;)V" not in pill_text:
     pill_insert = pill_text.index(".method public static glass(")
     pill_text = pill_text[:pill_insert] + group_surface_method + pill_text[pill_insert:]
+# Expose the private/package-local scroll flag through a public, read-only bridge.
+# The field remains unchanged; only Pill itself reads it directly.
+scroll_bridge = """
+.method public static groupIsScrollHidden()Z
+    .locals 1
+
+    sget-boolean v0, Lbmod/Pill;->sScrollHidden:Z
+
+    return v0
+.end method
+"""
+if ".method public static groupIsScrollHidden()Z" not in pill_text:
+    scroll_field = re.search(r"(?m)^\\.field [^\\n]*\\bsScrollHidden:Z$", pill_text)
+    if scroll_field is None or "static" not in scroll_field.group(0).split():
+        raise SystemExit("Pill.sScrollHidden must exist as a static field before creating its public bridge")
+    bridge_insert = pill_text.index(".method public static glass(")
+    pill_text = pill_text[:bridge_insert] + scroll_bridge + "\\n" + pill_text[bridge_insert:]
 pill_smali.write_text(pill_text, encoding="utf-8")
 
 group_check = group_toolbar_smali.read_text(encoding="utf-8")
@@ -737,6 +754,13 @@ if "View;->getParent()Landroid/view/ViewParent;" not in finish_method_body or "i
 if "iput-object v1, p0, Lorg/chromium/chrome/browser/tasks/tab_management/TabGroupUiToolbarView;->z:Landroid/view/ViewGroup;" in finish_method_body:
     raise SystemExit("TabGroupUiToolbarView.z must keep its stock main_content reference")
 pill_check = pill_smali.read_text(encoding="utf-8")
+bridge_check = pill_check.split(".method public static groupIsScrollHidden()Z", 1)
+if len(bridge_check) != 2:
+    raise SystemExit("Public scroll-state bridge is missing")
+bridge_body = bridge_check[1].split(".end method", 1)[0]
+if "sget-boolean v0, Lbmod/Pill;->sScrollHidden:Z" not in bridge_body or "return v0" not in bridge_body:
+    raise SystemExit("Public scroll-state bridge does not safely return Pill.sScrollHidden")
+
 if "Lbmod/Pill;->groupToolbarStyle()V" not in pill_check:
     raise SystemExit("Group-toolbar style is not refreshed after theme changes")
 theme_check = pill_check.split(".method static theme()V", 1)
