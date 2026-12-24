@@ -2,7 +2,7 @@ name: Build patched Brave
 
 on:
   push:
-    branches: [main]
+    branches: [main, group-card]
     paths:
       - ".github/workflows/build-patched.yml"
       - "scripts/patch_group_panel.py"
