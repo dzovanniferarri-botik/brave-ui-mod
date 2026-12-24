@@ -723,11 +723,11 @@ scroll_bridge = """
 .end method
 """
 if ".method public static groupIsScrollHidden()Z" not in pill_text:
-    scroll_field = re.search(r"(?m)^\\.field [^\\n]*\\bsScrollHidden:Z$", pill_text)
+    scroll_field = re.search(r"(?m)^\.field [^\n]*\bsScrollHidden:Z$", pill_text)
     if scroll_field is None or "static" not in scroll_field.group(0).split():
         raise SystemExit("Pill.sScrollHidden must exist as a static field before creating its public bridge")
     bridge_insert = pill_text.index(".method public static glass(")
-    pill_text = pill_text[:bridge_insert] + scroll_bridge + "\\n" + pill_text[bridge_insert:]
+    pill_text = pill_text[:bridge_insert] + scroll_bridge + "\n" + pill_text[bridge_insert:]
 pill_smali.write_text(pill_text, encoding="utf-8")
 
 group_check = group_toolbar_smali.read_text(encoding="utf-8")
