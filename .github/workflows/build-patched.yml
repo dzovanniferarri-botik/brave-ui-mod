@@ -129,10 +129,10 @@ jobs:
           if len(pref_files) != 1:
               raise SystemExit(f"Expected one androidx.preference.Preference.smali, found {len(pref_files)}")
           preference = pref_files[0].read_text(encoding="utf-8")
-          if not re.search(r"(?m)^\\.field [^\\n]*\\bG:Ljava/lang/String;", preference):
-              raise SystemExit("Preference.G is not a String field in this APK")
-          if not re.search(r"(?m)^\\.field [^\\n]*\\bu:Landroid/content/Context;", preference):
-              raise SystemExit("Preference.u is not a Context field in this APK")
+          if ".field public G:Ljava/lang/String;" not in preference:
+              raise SystemExit("Preference.G is not a public String field in this APK")
+          if ".field public final u:Landroid/content/Context;" not in preference:
+              raise SystemExit("Preference.u is not a public Context field in this APK")
 
           pill = Path("work/dec/smali_classes6/bmod/Pill.smali").read_text(encoding="utf-8")
           helper = pill.split(".method public static handleIconPreference(Ljava/lang/Object;)Z", 1)
@@ -141,6 +141,7 @@ jobs:
           helper_body = helper[1].split(".end method", 1)[0]
           for required in (
               "Landroidx/preference/Preference;->G:Ljava/lang/String;",
+              "check-cast p0, Landroidx/preference/Preference;",
               "Landroidx/preference/Preference;->u:Landroid/content/Context;",
               "Lbmod/Ic;->show(Landroid/content/Context;)V",
           ):
