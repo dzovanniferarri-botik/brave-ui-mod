@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 192 192">
+  <defs>
+    <linearGradient id="mane" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffe600"/>
+      <stop offset=".23" stop-color="#ff7a00"/>
+      <stop offset=".47" stop-color="#ff168e"/>
+      <stop offset=".72" stop-color="#8b35ff"/>
+      <stop offset="1" stop-color="#00d9ff"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop offset="0" stop-color="#ff2ab5" stop-opacity=".42"/>
+      <stop offset="1" stop-color="#080b1b" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="192" height="192" rx="38" fill="#050714"/>
+  <circle cx="96" cy="94" r="80" fill="url(#glow)"/>
+  <path fill="url(#mane)" d="M96 16 124 17 143 37 160 38 176 56 166 77 174 99 163 128 147 153 96 183 45 153 29 128 18 99 26 77 16 56 32 38 49 37 68 17Z"/>
+  <path fill="#050714" d="M48 69 65 51 84 57 96 52 108 57 127 51 144 69 132 88 129 111 115 131 96 145 77 131 63 111 60 88Z"/>
+  <path fill="url(#mane)" d="M48 69 65 51 84 57 96 52 108 57 127 51 144 69 132 88 126 78 109 83 96 78 83 83 66 78Z"/>
+  <path fill="#050714" d="M54 82Q70 72 87 82L84 91Q70 87 58 92Z M138 82Q122 72 105 82L108 91Q122 87 134 92Z"/>
+  <path fill="url(#mane)" d="M62 105Q76 119 89 116L96 109 103 116Q116 119 130 105L124 128 96 150 68 128Z"/>
+  <path fill="#050714" d="M76 117Q86 122 96 116Q106 122 116 117L110 132 96 143 82 132Z"/>
+  <path fill="url(#mane)" d="M82 149 96 157 110 149 96 175Z"/>
+</svg>
