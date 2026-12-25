@@ -129,28 +129,25 @@ jobs:
           if len(pref_files) != 1:
               raise SystemExit(f"Expected one androidx.preference.Preference.smali, found {len(pref_files)}")
           preference = pref_files[0].read_text(encoding="utf-8")
-          if not re.search(r"(?m)^\.field [^\n]*\bG:Ljava/lang/String;", preference):
-              raise SystemExit("Obfuscated Preference key field G is not a String field in this APK")
-          if not re.search(r"(?m)^\.field [^\n]*\bu:Landroid/content/Context;", preference):
-              raise SystemExit("Obfuscated Preference context field u is not a Context field in this APK")
+          if not re.search(r"(?m)^\\.field [^\\n]*\\bG:Ljava/lang/String;", preference):
+              raise SystemExit("Preference.G is not a String field in this APK")
+          if not re.search(r"(?m)^\\.field [^\\n]*\\bu:Landroid/content/Context;", preference):
+              raise SystemExit("Preference.u is not a Context field in this APK")
 
           pill = Path("work/dec/smali_classes6/bmod/Pill.smali").read_text(encoding="utf-8")
           helper = pill.split(".method public static handleIconPreference(Ljava/lang/Object;)Z", 1)
           if len(helper) != 2:
-              raise SystemExit("Reflective launcher Preference bridge is missing")
+              raise SystemExit("Direct launcher Preference handler is missing")
           helper_body = helper[1].split(".end method", 1)[0]
           for required in (
-              'const-string v2, "G"',
-              'const-string v2, "u"',
-              "Ljava/lang/Class;->getDeclaredField(Ljava/lang/String;)Ljava/lang/reflect/Field;",
-              "Ljava/lang/reflect/Field;->get(Ljava/lang/Object;)Ljava/lang/Object;",
+              "Landroidx/preference/Preference;->G:Ljava/lang/String;",
+              "Landroidx/preference/Preference;->u:Landroid/content/Context;",
               "Lbmod/Ic;->show(Landroid/content/Context;)V",
           ):
               if required not in helper_body:
-                  raise SystemExit("Reflective launcher Preference bridge is incomplete: " + required)
-          if ("Landroidx/preference/Preference;->getKey()" in helper_body
-                  or "Landroidx/preference/Preference;->getContext()" in helper_body):
-              raise SystemExit("Unsupported Preference API call remains in reflective bridge")
+                  raise SystemExit("Direct launcher Preference handler is incomplete: " + required)
+          if "Ljava/lang/reflect/" in helper_body or "getDeclaredField" in helper_body:
+              raise SystemExit("Reflection remains in direct launcher Preference handler")
 
           main_settings = Path("work/dec/smali_classes5/org/chromium/chrome/browser/settings/MainSettings.smali").read_text(encoding="utf-8")
           g5 = main_settings.split(".method public final g5(Landroidx/preference/Preference;)Z", 1)
@@ -165,14 +162,20 @@ jobs:
                   raise SystemExit("MainSettings launcher click dispatch is incomplete: " + required)
           if not (g5_body.index(helper_call) < g5_body.index("return v0") < g5_body.index(normal_call) < g5_body.index(native_call)):
               raise SystemExit("Launcher icon click must be consumed before normal Chromium preference navigation")
-          if ("Landroidx/preference/Preference;->getKey()" in g5_body
-                  or "Landroidx/preference/Preference;->getContext()" in g5_body):
-              raise SystemExit("Unsupported Preference API call remains in MainSettings.g5")
+
+          icon_controller = Path("work/dec/smali_classes6/bmod/Ic.smali").read_text(encoding="utf-8")
+          picker = icon_controller.split(".method public static show(Landroid/content/Context;)V", 1)
+          if len(picker) != 2:
+              raise SystemExit("Launcher picker show(Context) method is missing")
+          picker_body = picker[1].split(".end method", 1)[0]
+          for required in ('"BMOD_ICON"', '"Launcher picker show failed"', "Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I", "Не удалось открыть список иконок"):
+              if required not in picker_body:
+                  raise SystemExit("Launcher picker visible error reporting is incomplete: " + required)
 
           settings = Path("work/dec/res/xml/APKTOOL_RENAMED_0x7f180011.xml").read_text(encoding="utf-8")
           if 'android:key="bmod_icon"' not in settings:
               raise SystemExit("Launcher icon preference row is missing")
-          print("Launcher icon click path: settings row -> reflected Preference fields G/u -> picker -> click consumed.")
+          print("Launcher icon click path: settings row -> direct Preference.G/Preference.u -> picker; error reporting enabled; click consumed.")
           
           icon_controller = Path("work/dec/smali_classes6/bmod/Ic.smali").read_text(encoding="utf-8")
           for required in (
