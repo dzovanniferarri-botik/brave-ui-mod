@@ -395,12 +395,28 @@ jobs:
           sha256sum work/patched-manifest.bin | tee out/source-check/mod-icon/AndroidManifest.binary.patched.sha256
 
       - name: Align and sign
+        env:
+          BMOD_SIGNING_KEYSTORE_BASE64: ${{ secrets.BMOD_SIGNING_KEYSTORE_BASE64 }}
+          BMOD_SIGNING_STORE_PASSWORD: ${{ secrets.BMOD_SIGNING_STORE_PASSWORD }}
+          BMOD_SIGNING_KEY_ALIAS: ${{ secrets.BMOD_SIGNING_KEY_ALIAS }}
+          BMOD_SIGNING_KEY_PASSWORD: ${{ secrets.BMOD_SIGNING_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/zipalign" -f -p 4 work/unsigned.apk work/aligned.apk
-          keytool -genkeypair -keystore work/k.jks -storepass bmodpass -keypass bmodpass -alias bmod -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=bmod"
-          "$BT/apksigner" sign --ks work/k.jks --ks-pass pass:bmodpass --out out/brave-patched.apk work/aligned.apk
+          if [[ -n "${BMOD_SIGNING_KEYSTORE_BASE64:-}" && -n "${BMOD_SIGNING_STORE_PASSWORD:-}" && -n "${BMOD_SIGNING_KEY_ALIAS:-}" && -n "${BMOD_SIGNING_KEY_PASSWORD:-}" ]]; then
+            printf '%s' "$BMOD_SIGNING_KEYSTORE_BASE64" | base64 -d > work/bmod-release.jks
+            keytool -list -keystore work/bmod-release.jks -storepass "$BMOD_SIGNING_STORE_PASSWORD" -alias "$BMOD_SIGNING_KEY_ALIAS" >/dev/null
+            "$BT/apksigner" sign --ks work/bmod-release.jks --ks-key-alias "$BMOD_SIGNING_KEY_ALIAS" --ks-pass "pass:$BMOD_SIGNING_STORE_PASSWORD" --key-pass "pass:$BMOD_SIGNING_KEY_PASSWORD" --out out/brave-patched.apk work/aligned.apk
+            echo "Signing mode: persistent repository keystore"
+          elif [[ -z "${BMOD_SIGNING_KEYSTORE_BASE64:-}" && -z "${BMOD_SIGNING_STORE_PASSWORD:-}" && -z "${BMOD_SIGNING_KEY_ALIAS:-}" && -z "${BMOD_SIGNING_KEY_PASSWORD:-}" ]]; then
+            keytool -genkeypair -keystore work/k.jks -storepass bmodpass -keypass bmodpass -alias bmod -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=bmod"
+            "$BT/apksigner" sign --ks work/k.jks --ks-pass pass:bmodpass --out out/brave-patched.apk work/aligned.apk
+            echo "::warning::Using a one-run signing key. Add the BMOD_SIGNING_* repository secrets to make later APKs install as updates."
+          else
+            echo "Signing secrets are incomplete. Set all four BMOD_SIGNING_* repository secrets or clear them all." >&2
+            exit 1
+          fi
           "$BT/apksigner" verify --verbose --print-certs out/brave-patched.apk
           "$BT/zipalign" -c -v 4 out/brave-patched.apk
           unzip -t out/brave-patched.apk
