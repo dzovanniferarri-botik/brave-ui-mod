@@ -142,12 +142,13 @@ jobs:
               raise SystemExit("AndroidX Preference.l0() click dispatch method is missing")
           preference_click = preference_l0[1].split(".end method", 1)[0]
           pref_handler = "Lbmod/Pill;->handleIconPreference(Ljava/lang/Object;)Z"
+          click_listener = "Landroidx/preference/Preference;->z:Lhdf;"
           fragment_dispatch = "Landroidx/preference/Preference;->v:Llef;"
-          for required in (pref_handler, "if-eqz v0, :bmod_icon_preference_continue", "goto :goto_0", fragment_dispatch):
+          for required in (pref_handler, "if-eqz v0, :bmod_icon_preference_continue", "goto :goto_0", click_listener, fragment_dispatch):
               if required not in preference_click:
                   raise SystemExit("Global Preference click interception is incomplete: " + required)
-          if preference_click.index(pref_handler) > preference_click.index(fragment_dispatch):
-              raise SystemExit("Icon picker must intercept Preference clicks before fragment-specific callbacks")
+          if preference_click.count(pref_handler) != 1 or not (preference_click.index(pref_handler) < preference_click.index(click_listener) < preference_click.index(fragment_dispatch)):
+              raise SystemExit("Icon picker must intercept clicks before both custom listeners and fragment-specific callbacks")
 
           pill = Path("work/dec/smali_classes6/bmod/Pill.smali").read_text(encoding="utf-8")
           helper = pill.split(".method public static handleIconPreference(Ljava/lang/Object;)Z", 1)
