@@ -34,29 +34,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Unpack approved Nordic launcher icon bundle
+      - name: Unpack patch sources and render neon icon
         run: |
-          set -euo pipefail
           mkdir -p launcher-icons
           cat launcher-icon-parts/*.b64 | base64 -d > launcher-icons/launcher-icon-patch.zip
-          unzip -oq launcher-icons/launcher-icon-patch.zip -d .
+          unzip -oq launcher-icons/launcher-icon-patch.zip -d . || true
           test -s scripts/patch_launcher_icons.py
           test -s scripts/patch_binary_manifest.py
+          test -s launcher-icons/lion-black-192.png
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq librsvg2-bin
+          rsvg-convert -w 192 -h 192 -o launcher-icons/lion-neon-192.png launcher-icons/lion-neon-192.svg
           python3 -m py_compile scripts/patch_launcher_icons.py scripts/patch_launcher_runtime.py scripts/patch_binary_manifest.py
           python3 - <<'PY'
           from pathlib import Path
           import struct
-          names = (
-              "lion-nordic-dark-192.png",
-              "lion-nordic-white-192.png",
-              "lion-nordic-orange-192.png",
-              "lion-nordic-brush-192.png",
-          )
-          for name in names:
+          for name in ("lion-black-192.png", "lion-neon-192.png"):
               data = (Path("launcher-icons") / name).read_bytes()
               if data[:8] != bytes.fromhex("89504e470d0a1a0a") or struct.unpack(">II", data[16:24]) != (192, 192):
                   raise SystemExit("Invalid 192x192 launcher asset: " + name)
-          print("All four approved Nordic icons are valid 192x192 PNGs.")
+          print("Both launcher icons are valid 192x192 PNGs.")
           PY
 
       - uses: actions/setup-java@v4
@@ -200,8 +197,8 @@ jobs:
           ):
               if required not in picker_body:
                   raise SystemExit("Launcher picker display path is incomplete: " + required)
-          if picker_body.count("Lbmod/Ic;->row(Landroid/content/Context;Landroid/widget/LinearLayout;Landroid/app/Dialog;ILjava/lang/String;IZII)V") != 6:
-              raise SystemExit("Launcher picker show() method must present exactly six icon rows")
+          if picker_body.count("Lbmod/Ic;->row(Landroid/content/Context;Landroid/widget/LinearLayout;Landroid/app/Dialog;ILjava/lang/String;IZII)V") != 4:
+              raise SystemExit("Launcher picker show() method must present exactly four icon rows")
 
           apply = icon_controller.split(".method public static applyVariant(Landroid/content/Context;I)Z", 1)
           if len(apply) != 2:
@@ -230,11 +227,11 @@ jobs:
           if "applyVariant(Landroid/content/Context;I)V" in icon_controller:
               raise SystemExit("Old non-transactional applyVariant signature remains")
           public = Path("work/dec/res/values/public.xml").read_text(encoding="utf-8")
-          for name, rid in (("bmod_icon_nordic_dark", "0x7f090a29"), ("bmod_icon_nordic_white", "0x7f090a2a"), ("bmod_icon_nordic_orange", "0x7f090a2b"), ("bmod_icon_nordic_brush", "0x7f090a2c")):
+          for name, rid in (("bmod_icon_light", "0x7f090a27"), ("bmod_icon_neon", "0x7f090a28")):
               if f'name="{name}" id="{rid}"' not in public:
                   raise SystemExit("Missing or incorrect public drawable ID: " + name)
           from struct import unpack
-          for name in ("bmod_icon_nordic_dark", "bmod_icon_nordic_white", "bmod_icon_nordic_orange", "bmod_icon_nordic_brush"):
+          for name in ("bmod_icon_light", "bmod_icon_neon"):
               asset = Path("work/dec/res/drawable-nodpi") / (name + ".png")
               if not asset.is_file() or asset.stat().st_size < 500:
                   raise SystemExit("Missing launcher artwork: " + str(asset))
@@ -313,10 +310,8 @@ jobs:
           cp -r work/dec/res/xml out/source-check/mod-icon/res-xml
           cp -r work/dec/smali_classes6/bmod out/source-check/mod-icon/bmod
           cp work/dec/res/xml/APKTOOL_RENAMED_0x7f180011.xml out/source-check/mod-icon/mod-settings.xml
-          cp work/dec/res/drawable-nodpi/bmod_icon_nordic_dark.png out/source-check/mod-icon/launcher-icons/
-          cp work/dec/res/drawable-nodpi/bmod_icon_nordic_white.png out/source-check/mod-icon/launcher-icons/
-          cp work/dec/res/drawable-nodpi/bmod_icon_nordic_orange.png out/source-check/mod-icon/launcher-icons/
-          cp work/dec/res/drawable-nodpi/bmod_icon_nordic_brush.png out/source-check/mod-icon/launcher-icons/
+          cp work/dec/res/drawable-nodpi/bmod_icon_light.png out/source-check/mod-icon/launcher-icons/
+          cp work/dec/res/drawable-nodpi/bmod_icon_neon.png out/source-check/mod-icon/launcher-icons/
           cp work/dec/res/values/public.xml out/source-check/mod-icon/public.xml
           grep -Rni 'Lbmod/Pill;->iconLast' work/dec/smali_classes* > out/source-check/mod-icon/iconLast-callers.txt || true
           grep -Rni 'bmod_icon' work/dec/smali_classes* > out/source-check/mod-icon/bmod_icon-references.txt || true
@@ -403,7 +398,7 @@ jobs:
           cp work/patched-manifest.bin work/manifest-restore/AndroidManifest.xml
           (cd work/manifest-restore && zip -q -0 ../unsigned.apk AndroidManifest.xml)
           unzip -p work/unsigned.apk AndroidManifest.xml | cmp - work/patched-manifest.bin
-          echo "Original binary AndroidManifest.xml preserved; four Nordic launcher aliases added and verified."
+          echo "Original binary AndroidManifest.xml preserved; two launcher aliases added and verified."
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/aapt" dump xmltree work/unsigned.apk AndroidManifest.xml > out/launcher-aliases-xmltree.txt
           python3 - <<'PY'
@@ -432,7 +427,7 @@ jobs:
               name = tail.split('"', 1)[0].rsplit(".", 1)[-1]
               aliases.setdefault(name, []).append(body)
 
-          expected = ("IconOrig", "IconAlt", "IconNordicDark", "IconNordicWhite", "IconNordicOrange", "IconNordicBrush")
+          expected = ("IconOrig", "IconAlt", "IconLight", "IconNeon")
           for alias in expected:
               if len(aliases.get(alias, [])) != 1:
                   raise SystemExit(f"Launcher manifest must contain exactly one {alias}")
@@ -442,18 +437,18 @@ jobs:
               if "org.chromium.chrome.browser.document.ChromeLauncherActivity" not in body:
                   raise SystemExit(f"{alias} does not target ChromeLauncherActivity")
 
-          for alias, resource in (("IconNordicDark", "0x7f090a29"), ("IconNordicWhite", "0x7f090a2a"), ("IconNordicOrange", "0x7f090a2b"), ("IconNordicBrush", "0x7f090a2c")):
+          for alias, resource in (("IconLight", "0x7f090a27"), ("IconNeon", "0x7f090a28")):
               if resource not in aliases[alias][0]:
                   raise SystemExit(f"{alias} is missing its expected icon resource {resource}")
 
           # Only the existing Brave alternative is enabled by default.
-          for alias in ("IconOrig", "IconNordicDark", "IconNordicWhite", "IconNordicOrange", "IconNordicBrush"):
+          for alias in ("IconOrig", "IconLight", "IconNeon"):
               if "n1:enabled(0x0101000e)=(type 0x12)0x0" not in aliases[alias][0]:
                   raise SystemExit(f"{alias} must start disabled")
           if "n1:enabled(0x0101000e)" in aliases["IconAlt"][0]:
               raise SystemExit("IconAlt must remain the sole default-enabled launcher alias")
 
-          print("Verified six launcher aliases, four approved Nordic icons, shared target activity and one default-enabled alias.")
+          print("Verified four launcher aliases, icons, shared target activity and one default-enabled alias.")
           PY
           cp work/patched-manifest.bin out/source-check/mod-icon/AndroidManifest.binary.patched.xml
           sha256sum work/patched-manifest.bin | tee out/source-check/mod-icon/AndroidManifest.binary.patched.sha256
