@@ -173,7 +173,8 @@ jobs:
           for required in ('"BMOD_ICON"', '"Launcher picker show failed"', "Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I", "Не удалось открыть список иконок"):
               if required not in picker_body:
                   raise SystemExit("Launcher picker visible error reporting is incomplete: " + required)
-          if "goto :icon_picker_done" not in picker_body or picker_body.index("goto :icon_picker_done") > picker_body.index(":catch_0"):
+          catch_label = "\\n    :catch_0"
+          if "goto :icon_picker_done" not in picker_body or catch_label not in picker_body or picker_body.index("goto :icon_picker_done") > picker_body.index(catch_label):
               raise SystemExit("Normal Dialog.show() flow must jump around the exception handler")
           if ":catch_0" not in picker_body or "move-exception v0" not in picker_body:
               raise SystemExit("Launcher picker exception handler is malformed")
