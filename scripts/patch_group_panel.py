@@ -2022,97 +2022,39 @@ print("Tab menu: fixed at the card's resting place, release is not treated as a 
 
 print("Expanded group: grid reverseLayout disabled so cards start beneath header; stock close-button geometry restored; main_content reference preserved; dedicated shared toolbar frame uses address-pill surface and matching scroll motion; circular favicons and launcher icon setting retained.")
 
-# Handle launcher-icon preference with the exact obfuscated fields used by this
-# Brave AndroidX build. This Preference implementation does not expose getKey()
-# or getContext() under those Java method names in the shipped APK.
+# Handle launcher-icon preference through the exact public fields present
+# in this Brave build. The decoded Preference.smali confirms G is the key
+# String and u is its Context; direct field access avoids brittle reflection.
 pill_icon = Path("work/dec/smali_classes6/bmod/Pill.smali")
 pill_icon_data = pill_icon.read_text(encoding="utf-8")
 handle_icon_method = """.method public static handleIconPreference(Ljava/lang/Object;)Z
-    .locals 6
+    .locals 2
 
-    const/4 v0, 0x0
+    if-eqz p0, :handle_icon_no_match
 
-    if-eqz p0, :handle_icon_return
+    check-cast p0, Landroidx/preference/Preference;
 
-    :try_start_handle_icon
-    const-string v1, "androidx.preference.Preference"
+    iget-object v0, p0, Landroidx/preference/Preference;->G:Ljava/lang/String;
 
-    const/4 v2, 0x0
+    const-string v1, "bmod_icon"
 
-    invoke-virtual {p0}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
+    invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
-    move-result-object v3
+    move-result v0
 
-    invoke-virtual {v3}, Ljava/lang/Class;->getClassLoader()Ljava/lang/ClassLoader;
+    if-eqz v0, :handle_icon_no_match
 
-    move-result-object v3
+    iget-object v0, p0, Landroidx/preference/Preference;->u:Landroid/content/Context;
 
-    invoke-static {v1, v2, v3}, Ljava/lang/Class;->forName(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;
+    if-eqz v0, :handle_icon_no_match
 
-    move-result-object v1
-
-    const-string v2, "G"
-
-    invoke-virtual {v1, v2}, Ljava/lang/Class;->getDeclaredField(Ljava/lang/String;)Ljava/lang/reflect/Field;
-
-    move-result-object v2
-
-    const/4 v3, 0x1
-
-    invoke-virtual {v2, v3}, Ljava/lang/reflect/Field;->setAccessible(Z)V
-
-    invoke-virtual {v2, p0}, Ljava/lang/reflect/Field;->get(Ljava/lang/Object;)Ljava/lang/Object;
-
-    move-result-object v4
-
-    const-string v5, "bmod_icon"
-
-    invoke-virtual {v5, v4}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v5
-
-    if-eqz v5, :handle_icon_no_match
-
-    invoke-virtual {v2}, Ljava/lang/reflect/Field;->getDeclaringClass()Ljava/lang/Class;
-
-    move-result-object v1
-
-    const-string v2, "u"
-
-    invoke-virtual {v1, v2}, Ljava/lang/Class;->getDeclaredField(Ljava/lang/String;)Ljava/lang/reflect/Field;
-
-    move-result-object v1
-
-    const/4 v2, 0x1
-
-    invoke-virtual {v1, v2}, Ljava/lang/reflect/Field;->setAccessible(Z)V
-
-    invoke-virtual {v1, p0}, Ljava/lang/reflect/Field;->get(Ljava/lang/Object;)Ljava/lang/Object;
-
-    move-result-object v1
-
-    check-cast v1, Landroid/content/Context;
-
-    if-eqz v1, :handle_icon_no_match
-
-    invoke-static {v1}, Lbmod/Ic;->show(Landroid/content/Context;)V
+    invoke-static {v0}, Lbmod/Ic;->show(Landroid/content/Context;)V
 
     const/4 v0, 0x1
 
-    goto :handle_icon_return
-
-    :handle_icon_no_match
-    const/4 v0, 0x0
-
-    :handle_icon_return
-    :try_end_handle_icon
-    .catch Ljava/lang/Throwable; {:try_start_handle_icon .. :try_end_handle_icon} :handle_icon_catch
-
     return v0
 
-    :handle_icon_catch
-    move-exception v1
-
+    :handle_icon_no_match
     const/4 v0, 0x0
 
     return v0
@@ -2123,11 +2065,26 @@ if "handleIconPreference" not in pill_icon_data:
     if pill_icon_data.count(anchor) != 1:
         raise SystemExit("Pill.iconLast insertion point missing or ambiguous")
     pill_icon_data = pill_icon_data.replace(anchor, handle_icon_method + "\n\n" + anchor, 1)
-if "Landroidx/preference/Preference;->getKey()Ljava/lang/String;" in pill_icon_data or "Landroidx/preference/Preference;->getContext()Landroid/content/Context;" in pill_icon_data:
-    raise SystemExit("Direct Preference API calls remain in Pill.smali")
+else:
+    import re
+    pattern = re.compile(r"(?ms)^\.method public static handleIconPreference\(Ljava/lang/Object;\)Z\n.*?^\.end method\s*")
+    pill_icon_data, count = pattern.subn(handle_icon_method + "\n\n", pill_icon_data, count=1)
+    if count != 1:
+        raise SystemExit(f"Expected one previous handleIconPreference method, found {count}")
+
 helper = pill_icon_data.split(".method public static handleIconPreference(Ljava/lang/Object;)Z", 1)
-if len(helper) != 2 or 'const-string v2, "G"' not in helper[1].split(".end method", 1)[0] or 'const-string v2, "u"' not in helper[1].split(".end method", 1)[0]:
-    raise SystemExit("Reflective launcher Preference key/context bridge is incomplete")
+if len(helper) != 2:
+    raise SystemExit("Direct launcher Preference handler was not installed")
+helper_body = helper[1].split(".end method", 1)[0]
+for required in (
+    "Landroidx/preference/Preference;->G:Ljava/lang/String;",
+    "Landroidx/preference/Preference;->u:Landroid/content/Context;",
+    "Lbmod/Ic;->show(Landroid/content/Context;)V",
+):
+    if required not in helper_body:
+        raise SystemExit("Direct launcher Preference handler is incomplete: " + required)
+if "Ljava/lang/reflect/" in helper_body or "getDeclaredField" in helper_body:
+    raise SystemExit("Reflection must not remain in the launcher Preference handler")
 pill_icon.write_text(pill_icon_data, encoding="utf-8")
 
 # Consume only the launcher icon click. All other preference rows retain the
@@ -2164,9 +2121,7 @@ settings_data, settings_count = pattern.subn(settings_method + "\n\n", settings_
 if settings_count != 1:
     raise SystemExit(f"MainSettings.g5 patch expected one method, found {settings_count}")
 g5 = settings_data.split(".method public final g5(Landroidx/preference/Preference;)Z", 1)[1].split(".end method", 1)[0]
-if "Landroidx/preference/Preference;->getKey()" in g5 or "Landroidx/preference/Preference;->getContext()" in g5:
-    raise SystemExit("Unsupported Preference API call remains in MainSettings.g5")
 if "Lbmod/Pill;->handleIconPreference(Ljava/lang/Object;)Z" not in g5 or g5.index("return v0") > g5.index("Lbmod/Pill;->iconLast(Ljava/lang/Object;)V"):
     raise SystemExit("MainSettings launcher click is not safely consumed")
 settings_smali.write_text(settings_data, encoding="utf-8")
-print("Launcher icon preference: uses obfuscated Preference fields G/u via reflection; icon click is consumed before normal Chromium navigation.")
+print("Launcher icon preference: direct Preference.G/Preference.u access; no reflection; click consumed before normal Chromium navigation.")
