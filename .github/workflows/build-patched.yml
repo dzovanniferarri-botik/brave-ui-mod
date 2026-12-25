@@ -9,6 +9,7 @@ on:
       - "scripts/patch_launcher_icons.py"
       - "scripts/patch_binary_manifest.py"
       - "launcher-icons/**"
+      - "launcher-icon-parts/**"
       - "brave-ui-patch-v1.zip"
   workflow_dispatch:
     inputs:
@@ -33,7 +34,10 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Unpack four-icon patch sources and artwork
-        run: unzip -oq launcher-icons/launcher-icon-patch.zip -d .
+        run: |
+          mkdir -p launcher-icons
+          cat launcher-icon-parts/*.b64 | base64 -d > launcher-icons/launcher-icon-patch.zip
+          unzip -oq launcher-icons/launcher-icon-patch.zip -d .
 
       - uses: actions/setup-java@v4
         with:
