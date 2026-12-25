@@ -2100,6 +2100,8 @@ settings_method = """.method public final g5(Landroidx/preference/Preference;)Z
 
     if-eqz v0, :bmod_icon_continue
 
+    invoke-virtual {p0, p1}, Lorg/chromium/chrome/browser/settings/MainSettings;->u5(Landroidx/preference/Preference;)V
+
     const/4 v0, 0x1
 
     return v0
