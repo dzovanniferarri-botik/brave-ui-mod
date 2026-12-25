@@ -325,7 +325,7 @@ def patch_show_context(data: str) -> str:
 
 
 def patch_preference_dispatch() -> None:
-    """Intercept the real AndroidX Preference click path for every settings fragment."""
+    """Intercept the exact icon row before any listener or fragment can consume its click."""
     matches = list(Path("work/dec").glob("smali_classes*/androidx/preference/Preference.smali"))
     if len(matches) != 1:
         raise SystemExit(f"Expected one androidx.preference.Preference.smali, found {len(matches)}")
@@ -338,11 +338,7 @@ def patch_preference_dispatch() -> None:
     method, rest = parts[1].split(".end method", 1)
 
     call = "Lbmod/Pill;->handleIconPreference(Ljava/lang/Object;)Z"
-    if call not in method:
-        anchor = """    :cond_1
-    iget-object v0, p0, Landroidx/preference/Preference;->v:Llef;"""
-        injection = """    :cond_1
-    invoke-static {p0}, Lbmod/Pill;->handleIconPreference(Ljava/lang/Object;)Z
+    old_block = """    invoke-static {p0}, Lbmod/Pill;->handleIconPreference(Ljava/lang/Object;)Z
 
     move-result v0
 
@@ -351,21 +347,43 @@ def patch_preference_dispatch() -> None:
     goto :goto_0
 
     :bmod_icon_preference_continue
-    iget-object v0, p0, Landroidx/preference/Preference;->v:Llef;"""
-        if method.count(anchor) != 1:
-            raise SystemExit("Preference.l0(): cannot locate unique fragment callback dispatch point")
-        method = method.replace(anchor, injection, 1)
+"""
+    # Remove the previous placement (after the custom listener) before moving it.
+    if old_block in method:
+        method = method.replace(old_block, "", 1)
 
-    if not (
-        call in method
-        and "if-eqz v0, :bmod_icon_preference_continue" in method
-        and "goto :goto_0" in method
-        and method.index(call) < method.index("Landroidx/preference/Preference;->v:Llef;")
-    ):
-        raise SystemExit("Preference.l0(): global icon picker interception is not before fragment callback")
+    injection = """    invoke-static {p0}, Lbmod/Pill;->handleIconPreference(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :bmod_icon_preference_continue
+
+    goto :goto_0
+
+    :bmod_icon_preference_continue
+"""
+    anchor = "    invoke-virtual {p0}, Landroidx/preference/Preference;->Y()V"
+    if method.count(anchor) != 1:
+        raise SystemExit("Preference.l0(): cannot locate unique post-bind click dispatch point")
+    if call not in method:
+        method = method.replace(anchor, anchor + "\n\n" + injection.rstrip(), 1)
+    else:
+        # A previous copy must not remain after the listener.
+        z_at = method.find("Landroidx/preference/Preference;->z:Lhdf;")
+        handler_at = method.find(call)
+        if z_at >= 0 and handler_at > z_at:
+            raise SystemExit("Preference.l0(): stale icon interception remains after custom listener")
+
+    z_listener_at = method.find("Landroidx/preference/Preference;->z:Lhdf;")
+    handler_at = method.find(call)
+    fragment_dispatch_at = method.find("Landroidx/preference/Preference;->v:Llef;")
+    if not (handler_at >= 0 and z_listener_at > handler_at and fragment_dispatch_at > z_listener_at):
+        raise SystemExit("Preference.l0(): icon interception must precede both custom listeners and fragment callback")
+    if method.count(call) != 1:
+        raise SystemExit("Preference.l0(): expected exactly one global icon click interception")
 
     path.write_text(parts[0] + signature + method + ".end method" + rest, encoding="utf-8")
-    print("Launcher picker: intercepted in AndroidX Preference.l0() before fragment-specific callbacks; applies to every settings page.")
+    print("Launcher picker: intercepted in AndroidX Preference.l0() immediately after binding, before click listeners and fragment callbacks.")
 
 
 def main() -> None:
