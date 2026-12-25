@@ -2115,8 +2115,8 @@ settings_method = """.method public final g5(Landroidx/preference/Preference;)Z
     return p0
 .end method"""
 import re
-pattern = re.compile(r"(?ms)^\\.method public final g5\\(Landroidx/preference/Preference;\\)Z\\n.*?^\\.end method\\s*")
-settings_data, settings_count = pattern.subn(settings_method + "\\n\\n", settings_data, count=1)
+pattern = re.compile(r"(?ms)^\.method public final g5\(Landroidx/preference/Preference;\)Z\n.*?^\.end method\s*")
+settings_data, settings_count = pattern.subn(settings_method + "\n\n", settings_data, count=1)
 if settings_count != 1:
     raise SystemExit(f"MainSettings.g5 patch expected one method, found {settings_count}")
 if settings_data.count('const-string v1, "bmod_icon"') != 1 or settings_data.count("Lbmod/Ic;->show(Landroid/content/Context;)V") != 1:
