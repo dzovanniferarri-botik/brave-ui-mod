@@ -149,7 +149,7 @@ jobs:
               if not asset.is_file() or asset.stat().st_size < 500:
                   raise SystemExit("Missing launcher artwork: " + str(asset))
               png = asset.read_bytes()
-              if png[:8] != b"\\x89PNG\\r\\n\\x1a\\n" or unpack(">II", png[16:24]) != (192, 192):
+              if png[:8].hex() != "89504e470d0a1a0a" or unpack(">II", png[16:24]) != (192, 192):
                   raise SystemExit("Launcher artwork must be a valid 192x192 PNG: " + name)
           PY
           grep -q 'background="@drawable/bmod_group_bar_bg"' work/dec/res/layout/APKTOOL_RENAMED_0x7f0e049b.xml
@@ -186,11 +186,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p out/source-check/layouts out/source-check/smali
-          mkdir -p out/source-check/mod-icon
+          mkdir -p out/source-check/mod-icon/launcher-icons
           cp work/dec/AndroidManifest.xml out/source-check/mod-icon/AndroidManifest.xml
           cp -r work/dec/res/xml out/source-check/mod-icon/res-xml
           cp -r work/dec/smali_classes6/bmod out/source-check/mod-icon/bmod
           cp work/dec/res/xml/APKTOOL_RENAMED_0x7f180011.xml out/source-check/mod-icon/mod-settings.xml
+          cp work/dec/res/drawable-nodpi/bmod_icon_light.png out/source-check/mod-icon/launcher-icons/
+          cp work/dec/res/drawable-nodpi/bmod_icon_neon.png out/source-check/mod-icon/launcher-icons/
+          cp work/dec/res/values/public.xml out/source-check/mod-icon/public.xml
           grep -Rni 'Lbmod/Pill;->iconLast' work/dec/smali_classes* > out/source-check/mod-icon/iconLast-callers.txt || true
           grep -Rni 'bmod_icon' work/dec/smali_classes* > out/source-check/mod-icon/bmod_icon-references.txt || true
           find work/dec/smali_classes5 work/dec/smali_classes6 -type f -path '*/bmod/*.smali' -exec cp --parents -t out/source-check/mod-icon/ {} + || true
