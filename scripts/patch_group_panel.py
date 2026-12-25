@@ -2125,3 +2125,55 @@ if "Lbmod/Pill;->handleIconPreference(Ljava/lang/Object;)Z" not in g5 or g5.inde
     raise SystemExit("MainSettings launcher click is not safely consumed")
 settings_smali.write_text(settings_data, encoding="utf-8")
 print("Launcher icon preference: direct Preference.G/Preference.u access; no reflection; click consumed before normal Chromium navigation.")
+
+
+# Do not hide icon-picker failures. The previous dialog code caught Throwable
+# and returned silently, making an invalid Context or Window failure invisible.
+icon_controller = Path("work/dec/smali_classes6/bmod/Ic.smali")
+icon_data = icon_controller.read_text(encoding="utf-8")
+show_start = ".method public static show(Landroid/content/Context;)V"
+show_parts = icon_data.split(show_start, 1)
+if len(show_parts) != 2:
+    raise SystemExit("Launcher icon picker show(Context) method is missing")
+show_body_parts = show_parts[1].split(".end method", 1)
+if len(show_body_parts) != 2:
+    raise SystemExit("Launcher icon picker show(Context) method terminator is missing")
+show_body = show_body_parts[0]
+silent_catch = "    :catch_0\n    return-void"
+visible_catch = """    :catch_0
+    move-exception v0
+
+    const-string v1, "BMOD_ICON"
+
+    const-string v2, "Launcher picker show failed"
+
+    invoke-static {v1, v2, v0}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
+
+    :try_start_icon_error_toast
+    const-string v1, "Не удалось открыть список иконок"
+
+    const/4 v2, 0x1
+
+    invoke-static {p0, v1, v2}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;
+
+    move-result-object v1
+
+    invoke-virtual {v1}, Landroid/widget/Toast;->show()V
+    :try_end_icon_error_toast
+    .catch Ljava/lang/Throwable; {:try_start_icon_error_toast .. :try_end_icon_error_toast} :icon_error_toast_failed
+
+    return-void
+
+    :icon_error_toast_failed
+    move-exception v0
+
+    return-void"""
+if silent_catch in show_body:
+    show_body = show_body.replace(silent_catch, visible_catch, 1)
+elif "Launcher picker show failed" not in show_body:
+    raise SystemExit("Launcher picker silent catch block changed; refusing blind replacement")
+icon_data = show_parts[0] + show_start + show_body + ".end method" + show_body_parts[1]
+if "Ljava/lang/Throwable;)" not in show_body or "BMOD_ICON" not in show_body or "Не удалось открыть список иконок" not in show_body:
+    raise SystemExit("Launcher picker error reporting was not installed")
+icon_controller.write_text(icon_data, encoding="utf-8")
+print("Launcher icon picker: failures now logged as BMOD_ICON and shown as a Toast instead of being silently swallowed.")
