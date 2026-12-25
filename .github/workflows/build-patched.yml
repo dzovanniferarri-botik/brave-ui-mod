@@ -157,8 +157,9 @@ jobs:
           ):
               if required not in icon_controller:
                   raise SystemExit("Four-choice launcher picker is incomplete: " + required)
-          if icon_controller.count("Lbmod/Ic;->row(Landroid/content/Context;Landroid/widget/LinearLayout;Landroid/app/Dialog;ILjava/lang/String;IZII)V") != 4:
-              raise SystemExit("Launcher picker must present exactly four icon rows")
+          picker = icon_controller.split(".method public static show(Landroid/content/Context;)V", 1)
+          if len(picker) != 2 or picker[1].split(".end method", 1)[0].count("Lbmod/Ic;->row(Landroid/content/Context;Landroid/widget/LinearLayout;Landroid/app/Dialog;ILjava/lang/String;IZII)V") != 4:
+              raise SystemExit("Launcher picker show() method must present exactly four icon rows")
           click_method = icon_controller.split(".method public onClick(Landroid/view/View;)V", 1)[1].split(".end method", 1)[0]
           if "const/4 v1, 0x4" not in click_method or "if-eq v0, v1, :click_done" not in click_method:
               raise SystemExit("Launcher picker Done action must use reserved mode 4")
