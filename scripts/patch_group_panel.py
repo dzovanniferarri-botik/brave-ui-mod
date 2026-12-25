@@ -2021,3 +2021,52 @@ card_path.write_text(card_text + """
 print("Tab menu: fixed at the card's resting place, release is not treated as a tap")
 
 print("Expanded group: grid reverseLayout disabled so cards start beneath header; stock close-button geometry restored; main_content reference preserved; dedicated shared toolbar frame uses address-pill surface and matching scroll motion; circular favicons and launcher icon setting retained.")
+
+# Route the launcher-icon preference through the public Preference API.
+# The old implementation reflected obfuscated private fields (Preference.G/u).
+# Those names are implementation details and can change between AndroidX builds;
+# failures were swallowed by iconLast's catch block, leaving a dead settings row.
+pill_icon = Path("work/dec/smali_classes6/bmod/Pill.smali")
+icon_anchor = """    if-eqz v1, :cond_8
+
+    :try_start_3
+    const-string v1, "androidx.preference.Preference"
+"""
+icon_direct = """    if-eqz v1, :cond_8
+
+    :try_start_3
+    check-cast p0, Landroidx/preference/Preference;
+
+    invoke-virtual {p0}, Landroidx/preference/Preference;->getKey()Ljava/lang/String;
+
+    move-result-object v1
+
+    const-string v2, "bmod_icon"
+
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v3
+
+    if-eqz v3, :bmod_icon_legacy
+
+    invoke-virtual {p0}, Landroidx/preference/Preference;->getContext()Landroid/content/Context;
+
+    move-result-object v1
+
+    invoke-static {v1}, Lbmod/Ic;->show(Landroid/content/Context;)V
+
+    goto/16 :goto_0
+
+    :bmod_icon_legacy
+    const-string v1, "androidx.preference.Preference"
+"""
+pill_icon_data = pill_icon.read_text(encoding="utf-8")
+if "bmod_icon_legacy" not in pill_icon_data:
+    replace_once(pill_icon, icon_anchor, icon_direct)
+icon_method = pill_icon.read_text(encoding="utf-8").split(
+    ".method public static iconLast(Ljava/lang/Object;)V", 1
+)
+if len(icon_method) != 2 or "Landroidx/preference/Preference;->getKey()Ljava/lang/String;" not in icon_method[1].split(".end method", 1)[0] or "Landroidx/preference/Preference;->getContext()Landroid/content/Context;" not in icon_method[1].split(".end method", 1)[0]:
+    raise SystemExit("Launcher icon preference must use the public Preference key/context API")
+print("Launcher icon: bmod_icon click is dispatched through Preference.getKey()/getContext(); no dependency on obfuscated private fields.")
+
