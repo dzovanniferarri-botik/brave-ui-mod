@@ -391,44 +391,48 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           tree = Path("out/launcher-aliases-xmltree.txt").read_text(encoding="utf-8")
-          aliases = {}
-          lines = tree.splitlines()
+          alias_blocks = []
           current = None
-          for line in lines:
+          for line in tree.splitlines():
               if line.startswith("      E: "):
                   if current is not None:
-                      aliases[current[0]] = "\n".join(current[1:])
+                      alias_blocks.append("\n".join(current))
                       current = None
                   if line.startswith("      E: activity-alias"):
-                      current = [None]
-              if current is not None:
-                  if 'n1:name(0x01010003)="' in line:
-                      name = line.split('n1:name(0x01010003)="', 1)[1].split('"', 1)[0]
-                      if name.startswith("com.brave.browser."):
-                          current[0] = name.rsplit(".", 1)[-1]
+                      current = [line]
+              elif current is not None:
                   current.append(line)
           if current is not None:
-              aliases[current[0]] = "\n".join(current[1:])
+              alias_blocks.append("\n".join(current))
+
+          aliases = {}
+          for body in alias_blocks:
+              marker = 'n1:name(0x01010003)="com.brave.browser.'
+              if marker not in body:
+                  continue
+              tail = body.split(marker, 1)[1]
+              name = tail.split('"', 1)[0].split(".", 1)[-1]
+              aliases.setdefault(name, []).append(body)
 
           expected = ("IconOrig", "IconAlt", "IconLight", "IconNeon")
           for alias in expected:
-              if list(k for k in aliases if k == alias).__len__() != 1:
+              if len(aliases.get(alias, [])) != 1:
                   raise SystemExit(f"Launcher manifest must contain exactly one {alias}")
-              body = aliases[alias]
+              body = aliases[alias][0]
               if "android.intent.category.LAUNCHER" not in body:
                   raise SystemExit(f"{alias} is missing the LAUNCHER category")
               if "org.chromium.chrome.browser.document.ChromeLauncherActivity" not in body:
                   raise SystemExit(f"{alias} does not target ChromeLauncherActivity")
 
           for alias, resource in (("IconLight", "0x7f090a27"), ("IconNeon", "0x7f090a28")):
-              if resource not in aliases[alias]:
+              if resource not in aliases[alias][0]:
                   raise SystemExit(f"{alias} is missing its expected icon resource {resource}")
 
           # Only the existing Brave alternative is enabled by default.
           for alias in ("IconOrig", "IconLight", "IconNeon"):
-              if "n1:enabled(0x0101000e)=(type 0x12)0x0" not in aliases[alias]:
+              if "n1:enabled(0x0101000e)=(type 0x12)0x0" not in aliases[alias][0]:
                   raise SystemExit(f"{alias} must start disabled")
-          if "n1:enabled(0x0101000e)" in aliases["IconAlt"]:
+          if "n1:enabled(0x0101000e)" in aliases["IconAlt"][0]:
               raise SystemExit("IconAlt must remain the sole default-enabled launcher alias")
 
           print("Verified four launcher aliases, icons, shared target activity and one default-enabled alias.")
