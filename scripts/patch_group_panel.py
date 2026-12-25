@@ -997,6 +997,7 @@ card_smali = """.class public Lbmod/Card;
     const/high16 v4, 0x3f800000
 
     invoke-static {v4}, Lbmod/Pill;->dp(F)I
+
     move-result v4
 
     invoke-virtual {v0, v4, v2}, Landroid/graphics/drawable/GradientDrawable;->setStroke(II)V
@@ -1847,5 +1848,176 @@ zoom_text, zoom_count = re.subn(
 if zoom_count != 1:
     raise SystemExit(f"TabZoom.hubTap changed, matches: {zoom_count}")
 zoom_path.write_text(zoom_text, encoding="utf-8")
+
+# ---- Tab long press: the menu opens once, at the card's resting place ----
+# The card still shrinks. The menu is no longer anchored to it but to a fixed
+# invisible view with the card's normal bounds, so neither the shrink nor the
+# release (which restores and reattaches the card) moves or closes the menu.
+def patch_once(path_text, pattern, replacement):
+    path = Path(path_text)
+    text, count = re.subn(pattern, replacement, path.read_text(encoding="utf-8"))
+    if count != 1:
+        raise SystemExit(f"{path.name}: expected one match for {pattern}, found {count}")
+    path.write_text(text, encoding="utf-8")
+
+patch_once(
+    "work/dec/smali_classes5/t8k.smali",
+    r"(invoke-direct(?:/range)? \{[vp]\d+, ([vp]\d+), [vp]\d+\}, "
+    r"Lm9m;-><init>\(Landroid/view/View;Ll9m;\)V)",
+    r"""invoke-static {\2}, Lbmod/Card;->restAnchor(Landroid/view/View;)Landroid/view/View;
+
+    move-result-object \2
+
+    \1""",
+)
+# Open as soon as the long press is recognised, not one more timeout later.
+patch_once(
+    "work/dec/smali_classes5/igj.smali",
+    r"iget-wide ([vp]\d+), [vp]\d+, Ligj;->f:J",
+    r"const-wide/16 \1, 0x0",
+)
+
+card_text = card_path.read_text(encoding="utf-8").replace(
+    ".field private static sOn:Z\n",
+    ".field private static sOn:Z\n\n.field private static sMenuAnchor:Landroid/view/View;\n",
+    1,
+)
+card_path.write_text(card_text + """
+
+# An invisible view inside android.R.id.content covering the card's layout
+# bounds: getLeft/getTop ignore the scale and drag translation of the card.
+.method public static restAnchor(Landroid/view/View;)Landroid/view/View;
+    .locals 8
+
+    const/4 v0, 0x0
+
+    const/4 v1, 0x0
+
+    move-object v2, p0
+
+    :up
+    invoke-virtual {v2}, Landroid/view/View;->getLeft()I
+
+    move-result v3
+
+    add-int/2addr v0, v3
+
+    invoke-virtual {v2}, Landroid/view/View;->getTop()I
+
+    move-result v3
+
+    add-int/2addr v1, v3
+
+    invoke-virtual {v2}, Landroid/view/View;->getParent()Landroid/view/ViewParent;
+
+    move-result-object v3
+
+    instance-of v4, v3, Landroid/view/View;
+
+    if-eqz v4, :fallback
+
+    check-cast v3, Landroid/view/View;
+
+    move-object v2, v3
+
+    invoke-virtual {v2}, Landroid/view/View;->getScrollX()I
+
+    move-result v3
+
+    sub-int/2addr v0, v3
+
+    invoke-virtual {v2}, Landroid/view/View;->getScrollY()I
+
+    move-result v3
+
+    sub-int/2addr v1, v3
+
+    invoke-virtual {v2}, Landroid/view/View;->getId()I
+
+    move-result v3
+
+    const v4, 0x1020002
+
+    if-ne v3, v4, :up
+
+    instance-of v3, v2, Landroid/widget/FrameLayout;
+
+    if-eqz v3, :fallback
+
+    check-cast v2, Landroid/widget/FrameLayout;
+
+    sget-object v3, Lbmod/Card;->sMenuAnchor:Landroid/view/View;
+
+    if-eqz v3, :add
+
+    invoke-virtual {v3}, Landroid/view/View;->getParent()Landroid/view/ViewParent;
+
+    move-result-object v4
+
+    instance-of v5, v4, Landroid/view/ViewGroup;
+
+    if-eqz v5, :add
+
+    check-cast v4, Landroid/view/ViewGroup;
+
+    invoke-virtual {v4, v3}, Landroid/view/ViewGroup;->removeView(Landroid/view/View;)V
+
+    :add
+    invoke-virtual {p0}, Landroid/view/View;->getWidth()I
+
+    move-result v3
+
+    invoke-virtual {p0}, Landroid/view/View;->getHeight()I
+
+    move-result v4
+
+    new-instance v5, Landroid/view/View;
+
+    invoke-virtual {p0}, Landroid/view/View;->getContext()Landroid/content/Context;
+
+    move-result-object v6
+
+    invoke-direct {v5, v6}, Landroid/view/View;-><init>(Landroid/content/Context;)V
+
+    new-instance v6, Landroid/widget/FrameLayout$LayoutParams;
+
+    const/16 v7, 0x33
+
+    invoke-direct {v6, v3, v4, v7}, Landroid/widget/FrameLayout$LayoutParams;-><init>(III)V
+
+    invoke-virtual {v2}, Landroid/view/View;->getPaddingLeft()I
+
+    move-result v7
+
+    sub-int v7, v0, v7
+
+    iput v7, v6, Landroid/view/ViewGroup$MarginLayoutParams;->leftMargin:I
+
+    invoke-virtual {v2}, Landroid/view/View;->getPaddingTop()I
+
+    move-result v7
+
+    sub-int v7, v1, v7
+
+    iput v7, v6, Landroid/view/ViewGroup$MarginLayoutParams;->topMargin:I
+
+    invoke-virtual {v2, v5, v6}, Landroid/widget/FrameLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
+
+    add-int/2addr v3, v0
+
+    add-int/2addr v4, v1
+
+    # Position it now: the menu reads the bounds before the next layout pass.
+    invoke-virtual {v5, v0, v1, v3, v4}, Landroid/view/View;->layout(IIII)V
+
+    sput-object v5, Lbmod/Card;->sMenuAnchor:Landroid/view/View;
+
+    return-object v5
+
+    :fallback
+    return-object p0
+.end method
+""", encoding="utf-8")
+print("Tab menu: fixed at the card's resting place, release is not treated as a tap")
 
 print("Expanded group: grid reverseLayout disabled so cards start beneath header; stock close-button geometry restored; main_content reference preserved; dedicated shared toolbar frame uses address-pill surface and matching scroll motion; circular favicons and launcher icon setting retained.")
