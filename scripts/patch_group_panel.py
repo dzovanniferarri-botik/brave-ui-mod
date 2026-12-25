@@ -2028,13 +2028,17 @@ print("Expanded group: grid reverseLayout disabled so cards start beneath header
 pill_icon = Path("work/dec/smali_classes6/bmod/Pill.smali")
 pill_icon_data = pill_icon.read_text(encoding="utf-8")
 handle_icon_method = """.method public static handleIconPreference(Ljava/lang/Object;)Z
-    .locals 2
+    .locals 3
 
     if-eqz p0, :handle_icon_no_match
 
     check-cast p0, Landroidx/preference/Preference;
 
     iget-object v0, p0, Landroidx/preference/Preference;->G:Ljava/lang/String;
+
+    const-string v1, "BMOD_ICON"
+
+    invoke-static {v1, v0}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
 
     const-string v1, "bmod_icon"
 
