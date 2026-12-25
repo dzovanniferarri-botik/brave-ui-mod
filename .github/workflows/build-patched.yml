@@ -432,7 +432,7 @@ jobs:
               name = tail.split('"', 1)[0].rsplit(".", 1)[-1]
               aliases.setdefault(name, []).append(body)
 
-          expected = ("IconOrig", "IconAlt", "IconLight", "IconNeon")
+          expected = ("IconOrig", "IconAlt", "IconNordicDark", "IconNordicWhite", "IconNordicOrange", "IconNordicBrush")
           for alias in expected:
               if len(aliases.get(alias, [])) != 1:
                   raise SystemExit(f"Launcher manifest must contain exactly one {alias}")
@@ -442,18 +442,23 @@ jobs:
               if "org.chromium.chrome.browser.document.ChromeLauncherActivity" not in body:
                   raise SystemExit(f"{alias} does not target ChromeLauncherActivity")
 
-          for alias, resource in (("IconLight", "0x7f090a27"), ("IconNeon", "0x7f090a28")):
+          for alias, resource in (
+              ("IconNordicDark", "0x7f090a29"),
+              ("IconNordicWhite", "0x7f090a2a"),
+              ("IconNordicOrange", "0x7f090a2b"),
+              ("IconNordicBrush", "0x7f090a2c"),
+          ):
               if resource not in aliases[alias][0]:
                   raise SystemExit(f"{alias} is missing its expected icon resource {resource}")
 
           # Only the existing Brave alternative is enabled by default.
-          for alias in ("IconOrig", "IconLight", "IconNeon"):
+          for alias in ("IconOrig", "IconNordicDark", "IconNordicWhite", "IconNordicOrange", "IconNordicBrush"):
               if "n1:enabled(0x0101000e)=(type 0x12)0x0" not in aliases[alias][0]:
                   raise SystemExit(f"{alias} must start disabled")
           if "n1:enabled(0x0101000e)" in aliases["IconAlt"][0]:
               raise SystemExit("IconAlt must remain the sole default-enabled launcher alias")
 
-          print("Verified four launcher aliases, icons, shared target activity and one default-enabled alias.")
+          print("Verified six launcher aliases, four approved Nordic icons, shared target activity and one default-enabled alias.")
           PY
           cp work/patched-manifest.bin out/source-check/mod-icon/AndroidManifest.binary.patched.xml
           sha256sum work/patched-manifest.bin | tee out/source-check/mod-icon/AndroidManifest.binary.patched.sha256
