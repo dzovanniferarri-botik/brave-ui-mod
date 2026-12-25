@@ -411,7 +411,7 @@ jobs:
               if marker not in body:
                   continue
               tail = body.split(marker, 1)[1]
-              name = tail.split('"', 1)[0].split(".", 1)[-1]
+              name = tail.split('"', 1)[0].rsplit(".", 1)[-1]
               aliases.setdefault(name, []).append(body)
 
           expected = ("IconOrig", "IconAlt", "IconLight", "IconNeon")
