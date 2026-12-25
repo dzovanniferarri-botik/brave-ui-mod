@@ -324,6 +324,50 @@ def patch_show_context(data: str) -> str:
     return parts[0] + signature + method + ".end method" + rest
 
 
+def patch_preference_dispatch() -> None:
+    """Intercept the real AndroidX Preference click path for every settings fragment."""
+    matches = list(Path("work/dec").glob("smali_classes*/androidx/preference/Preference.smali"))
+    if len(matches) != 1:
+        raise SystemExit(f"Expected one androidx.preference.Preference.smali, found {len(matches)}")
+    path = matches[0]
+    data = path.read_text(encoding="utf-8")
+    signature = ".method public final l0()V"
+    parts = data.split(signature, 1)
+    if len(parts) != 2:
+        raise SystemExit("Preference.l0() click dispatch method is missing")
+    method, rest = parts[1].split(".end method", 1)
+
+    call = "Lbmod/Pill;->handleIconPreference(Ljava/lang/Object;)Z"
+    if call not in method:
+        anchor = """    :cond_1
+    iget-object v0, p0, Landroidx/preference/Preference;->v:Llef;"""
+        injection = """    :cond_1
+    invoke-static {p0}, Lbmod/Pill;->handleIconPreference(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :bmod_icon_preference_continue
+
+    goto :goto_0
+
+    :bmod_icon_preference_continue
+    iget-object v0, p0, Landroidx/preference/Preference;->v:Llef;"""
+        if method.count(anchor) != 1:
+            raise SystemExit("Preference.l0(): cannot locate unique fragment callback dispatch point")
+        method = method.replace(anchor, injection, 1)
+
+    if not (
+        call in method
+        and "if-eqz v0, :bmod_icon_preference_continue" in method
+        and "goto :goto_0" in method
+        and method.index(call) < method.index("Landroidx/preference/Preference;->v:Llef;")
+    ):
+        raise SystemExit("Preference.l0(): global icon picker interception is not before fragment callback")
+
+    path.write_text(parts[0] + signature + method + ".end method" + rest, encoding="utf-8")
+    print("Launcher picker: intercepted in AndroidX Preference.l0() before fragment-specific callbacks; applies to every settings page.")
+
+
 def main() -> None:
     if not IC.is_file():
         raise SystemExit(f"Launcher icon controller not found: {IC}")
@@ -336,6 +380,7 @@ def main() -> None:
     data = replace_method(data, "apply(Landroid/content/Context;Z)V", APPLY_WRAPPER)
     data = replace_method(data, "onClick(Landroid/view/View;)V", ON_CLICK)
     data = patch_show_context(data)
+    patch_preference_dispatch()
 
     required = (
         "findActivity(Landroid/content/Context;)Landroid/app/Activity;",
