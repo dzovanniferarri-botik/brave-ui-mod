@@ -2140,7 +2140,9 @@ if len(show_body_parts) != 2:
     raise SystemExit("Launcher icon picker show(Context) method terminator is missing")
 show_body = show_body_parts[0]
 silent_catch = "    :catch_0\n    return-void"
-visible_catch = """    :catch_0
+visible_catch = """    goto :icon_picker_done
+
+    :catch_0
     move-exception v0
 
     const-string v1, "BMOD_ICON"
@@ -2167,6 +2169,9 @@ visible_catch = """    :catch_0
     :icon_error_toast_failed
     move-exception v0
 
+    return-void
+
+    :icon_picker_done
     return-void"""
 if silent_catch in show_body:
     show_body = show_body.replace(silent_catch, visible_catch, 1)
