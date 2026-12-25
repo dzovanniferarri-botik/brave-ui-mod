@@ -6,6 +6,9 @@ on:
     paths:
       - ".github/workflows/build-patched.yml"
       - "scripts/patch_group_panel.py"
+      - "scripts/patch_launcher_icons.py"
+      - "scripts/patch_binary_manifest.py"
+      - "launcher-icons/**"
       - "brave-ui-patch-v1.zip"
   workflow_dispatch:
     inputs:
