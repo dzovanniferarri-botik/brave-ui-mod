@@ -107,6 +107,7 @@ jobs:
           cp work/dec/smali_classes5/org/chromium/chrome/browser/tasks/tab_management/TabGridView.smali out/source-check/baseline/smali/
           cp work/dec/smali_classes6/bmod/Tabs.smali out/source-check/baseline/smali/
           cp work/dec/smali_classes6/bmod/Pill.smali out/source-check/baseline/smali/
+          cp work/dec/smali_classes5/org/chromium/chrome/browser/settings/MainSettings.smali out/source-check/baseline/smali/
           cp work/dec/res/values/public.xml work/dec/res/values/dimens.xml work/dec/res/values/colors.xml out/source-check/baseline/values/
 
       - name: Apply patch
@@ -172,6 +173,10 @@ jobs:
           for required in ('"BMOD_ICON"', '"Launcher picker show failed"', "Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I", "Не удалось открыть список иконок"):
               if required not in picker_body:
                   raise SystemExit("Launcher picker visible error reporting is incomplete: " + required)
+          if "goto :icon_picker_done" not in picker_body or picker_body.index("goto :icon_picker_done") > picker_body.index(":catch_0"):
+              raise SystemExit("Normal Dialog.show() flow must jump around the exception handler")
+          if ":catch_0" not in picker_body or "move-exception v0" not in picker_body:
+              raise SystemExit("Launcher picker exception handler is malformed")
 
           settings = Path("work/dec/res/xml/APKTOOL_RENAMED_0x7f180011.xml").read_text(encoding="utf-8")
           if 'android:key="bmod_icon"' not in settings:
