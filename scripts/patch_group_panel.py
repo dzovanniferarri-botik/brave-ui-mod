@@ -2070,3 +2070,58 @@ if len(icon_method) != 2 or "Landroidx/preference/Preference;->getKey()Ljava/lan
     raise SystemExit("Launcher icon preference must use the public Preference key/context API")
 print("Launcher icon: bmod_icon click is dispatched through Preference.getKey()/getContext(); no dependency on obfuscated private fields.")
 
+# Consume the launcher-icon preference click in MainSettings itself.
+# The earlier Pill.iconLast() hook opened the dialog but then allowed the
+# normal Chromium preference handler to continue, which could navigate away
+# and immediately cover/dismiss the dialog. Return true for this one key.
+settings_smali = Path("work/dec/smali_classes5/org/chromium/chrome/browser/settings/MainSettings.smali")
+settings_data = settings_smali.read_text(encoding="utf-8")
+settings_method = """.method public final g5(Landroidx/preference/Preference;)Z
+    .locals 2
+
+    if-eqz p1, :bmod_icon_native_click
+
+    invoke-virtual {p1}, Landroidx/preference/Preference;->getKey()Ljava/lang/String;
+
+    move-result-object v0
+
+    const-string v1, "bmod_icon"
+
+    invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :bmod_icon_native_click
+
+    invoke-virtual {p1}, Landroidx/preference/Preference;->getContext()Landroid/content/Context;
+
+    move-result-object v0
+
+    invoke-static {v0}, Lbmod/Ic;->show(Landroid/content/Context;)V
+
+    const/4 v0, 0x1
+
+    return v0
+
+    :bmod_icon_native_click
+    invoke-static {p1}, Lbmod/Pill;->iconLast(Ljava/lang/Object;)V
+
+    invoke-virtual {p0, p1}, Lorg/chromium/chrome/browser/settings/MainSettings;->u5(Landroidx/preference/Preference;)V
+
+    invoke-super {p0, p1}, Lxdf;->g5(Landroidx/preference/Preference;)Z
+
+    move-result p0
+
+    return p0
+.end method"""
+import re
+pattern = re.compile(r"(?ms)^\\.method public final g5\\(Landroidx/preference/Preference;\\)Z\\n.*?^\\.end method\\s*")
+settings_data, settings_count = pattern.subn(settings_method + "\\n\\n", settings_data, count=1)
+if settings_count != 1:
+    raise SystemExit(f"MainSettings.g5 patch expected one method, found {settings_count}")
+if settings_data.count('const-string v1, "bmod_icon"') != 1 or settings_data.count("Lbmod/Ic;->show(Landroid/content/Context;)V") != 1:
+    raise SystemExit("MainSettings icon preference dispatch verification failed")
+settings_smali.write_text(settings_data, encoding="utf-8")
+print("Launcher icon preference: handled and consumed by MainSettings.g5; normal Chromium navigation is skipped only for bmod_icon.")
+
+
