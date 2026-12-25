@@ -125,42 +125,44 @@ jobs:
           from pathlib import Path
 
           pill = Path("work/dec/smali_classes6/bmod/Pill.smali").read_text(encoding="utf-8")
-          method = pill.split(".method public static iconLast(Ljava/lang/Object;)V", 1)
-          if len(method) != 2:
-              raise SystemExit("Launcher icon click dispatcher iconLast is missing")
-          body = method[1].split(".end method", 1)[0]
+          helper = pill.split(".method public static handleIconPreference(Ljava/lang/Object;)Z", 1)
+          if len(helper) != 2:
+              raise SystemExit("Reflective launcher Preference bridge is missing")
+          helper_body = helper[1].split(".end method", 1)[0]
           for required in (
-              'const-string v2, "bmod_icon"',
-              "Landroidx/preference/Preference;->getKey()Ljava/lang/String;",
-              "Landroidx/preference/Preference;->getContext()Landroid/content/Context;",
+              'const-string v2, "G"',
+              'const-string v2, "u"',
+              "Ljava/lang/Class;->getDeclaredField(Ljava/lang/String;)Ljava/lang/reflect/Field;",
+              "Ljava/lang/reflect/Field;->get(Ljava/lang/Object;)Ljava/lang/Object;",
               "Lbmod/Ic;->show(Landroid/content/Context;)V",
           ):
-              if required not in body:
-                  raise SystemExit("Launcher icon click path is incomplete: " + required)
+              if required not in helper_body:
+                  raise SystemExit("Reflective launcher Preference bridge is incomplete: " + required)
+          if ("Landroidx/preference/Preference;->getKey()" in helper_body
+                  or "Landroidx/preference/Preference;->getContext()" in helper_body):
+              raise SystemExit("Unsupported Preference API call remains in reflective bridge")
 
           main_settings = Path("work/dec/smali_classes5/org/chromium/chrome/browser/settings/MainSettings.smali").read_text(encoding="utf-8")
           g5 = main_settings.split(".method public final g5(Landroidx/preference/Preference;)Z", 1)
           if len(g5) != 2:
               raise SystemExit("MainSettings preference click method is missing")
           g5_body = g5[1].split(".end method", 1)[0]
-          expected_click_dispatch = (
-              'const-string v1, "bmod_icon"',
-              "Landroidx/preference/Preference;->getKey()Ljava/lang/String;",
-              "Lbmod/Ic;->show(Landroid/content/Context;)V",
-              "return v0",
-              ":bmod_icon_native_click",
-              "Lbmod/Pill;->iconLast(Ljava/lang/Object;)V",
-              "Lxdf;->g5(Landroidx/preference/Preference;)Z",
-          )
-          for required in expected_click_dispatch:
+          helper_call = "Lbmod/Pill;->handleIconPreference(Ljava/lang/Object;)Z"
+          normal_call = "Lbmod/Pill;->iconLast(Ljava/lang/Object;)V"
+          native_call = "Lxdf;->g5(Landroidx/preference/Preference;)Z"
+          for required in (helper_call, "if-eqz v0, :bmod_icon_continue", "return v0", normal_call, native_call):
               if required not in g5_body:
                   raise SystemExit("MainSettings launcher click dispatch is incomplete: " + required)
-          if g5_body.index("Lbmod/Ic;->show(Landroid/content/Context;)V") > g5_body.index("Lxdf;->g5(Landroidx/preference/Preference;)Z"):
-              raise SystemExit("Launcher icon dialog must be handled before the native preference handler")
+          if not (g5_body.index(helper_call) < g5_body.index("return v0") < g5_body.index(normal_call) < g5_body.index(native_call)):
+              raise SystemExit("Launcher icon click must be consumed before normal Chromium preference navigation")
+          if ("Landroidx/preference/Preference;->getKey()" in g5_body
+                  or "Landroidx/preference/Preference;->getContext()" in g5_body):
+              raise SystemExit("Unsupported Preference API call remains in MainSettings.g5")
+
           settings = Path("work/dec/res/xml/APKTOOL_RENAMED_0x7f180011.xml").read_text(encoding="utf-8")
           if 'android:key="bmod_icon"' not in settings:
               raise SystemExit("Launcher icon preference row is missing")
-          print("Launcher icon click path: settings row -> MainSettings hook -> public Preference API -> icon picker.")
+          print("Launcher icon click path: settings row -> reflected Preference fields G/u -> picker -> click consumed.")
           
           icon_controller = Path("work/dec/smali_classes6/bmod/Ic.smali").read_text(encoding="utf-8")
           for required in (
