@@ -97,6 +97,7 @@ jobs:
           cp -r "$P/res/." work/dec/res/
           cp -r "$P/smali_classes5/." work/dec/smali_classes5/
           python3 scripts/patch_group_panel.py | tee out/group-panel-patch.log
+          python3 scripts/patch_launcher_icons.py | tee out/launcher-icons-patch.log
           python3 - <<'PY'
           from pathlib import Path
 
@@ -121,6 +122,35 @@ jobs:
           if 'android:key="bmod_icon"' not in settings:
               raise SystemExit("Launcher icon preference row is missing")
           print("Launcher icon click path: settings row -> MainSettings hook -> public Preference API -> icon picker.")
+          
+          icon_controller = Path("work/dec/smali_classes6/bmod/Ic.smali").read_text(encoding="utf-8")
+          for required in (
+              '"com.brave.browser.IconLight"',
+              '"com.brave.browser.IconNeon"',
+              "Lbmod/Ic;->applyVariant(Landroid/content/Context;I)V",
+              "Lbmod/Ic;->isVariantSelected(Landroid/content/Context;I)Z",
+              "0x7f090a27",
+              "0x7f090a28",
+          ):
+              if required not in icon_controller:
+                  raise SystemExit("Four-choice launcher picker is incomplete: " + required)
+          if icon_controller.count("Lbmod/Ic;->row(Landroid/content/Context;Landroid/widget/LinearLayout;Landroid/app/Dialog;ILjava/lang/String;IZII)V") != 4:
+              raise SystemExit("Launcher picker must present exactly four icon rows")
+          click_method = icon_controller.split(".method public onClick(Landroid/view/View;)V", 1)[1].split(".end method", 1)[0]
+          if "const/4 v1, 0x4" not in click_method or "if-eq v0, v1, :click_done" not in click_method:
+              raise SystemExit("Launcher picker Done action must use reserved mode 4")
+          public = Path("work/dec/res/values/public.xml").read_text(encoding="utf-8")
+          for name, rid in (("bmod_icon_light", "0x7f090a27"), ("bmod_icon_neon", "0x7f090a28")):
+              if f'name="{name}" id="{rid}"' not in public:
+                  raise SystemExit("Missing or incorrect public drawable ID: " + name)
+          from struct import unpack
+          for name in ("bmod_icon_light", "bmod_icon_neon"):
+              asset = Path("work/dec/res/drawable-nodpi") / (name + ".png")
+              if not asset.is_file() or asset.stat().st_size < 500:
+                  raise SystemExit("Missing launcher artwork: " + str(asset))
+              png = asset.read_bytes()
+              if png[:8] != b"\\x89PNG\\r\\n\\x1a\\n" or unpack(">II", png[16:24]) != (192, 192):
+                  raise SystemExit("Launcher artwork must be a valid 192x192 PNG: " + name)
           PY
           grep -q 'background="@drawable/bmod_group_bar_bg"' work/dec/res/layout/APKTOOL_RENAMED_0x7f0e049b.xml
           grep -q '@android:color/transparent' work/dec/res/layout/APKTOOL_RENAMED_0x7f0e049c.xml
