@@ -388,9 +388,29 @@ jobs:
           echo "Original binary AndroidManifest.xml preserved; two launcher aliases added and verified."
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/aapt" dump xmltree work/unsigned.apk AndroidManifest.xml > out/launcher-aliases-xmltree.txt
-          for alias in com.brave.browser.IconLight com.brave.browser.IconNeon; do
-            grep -q "$alias" out/launcher-aliases-xmltree.txt
-          done
+          python3 - <<'PY'
+          from pathlib import Path
+          tree = Path("out/launcher-aliases-xmltree.txt").read_text(encoding="utf-8")
+          aliases = ("IconOrig", "IconAlt", "IconLight", "IconNeon")
+          for alias in aliases:
+              token = "com.brave.browser." + alias
+              if tree.count(token) != 1:
+                  raise SystemExit(f"Launcher manifest must contain exactly one {token}")
+          for required in (
+              "com.brave.browser.IconLight",
+              "com.brave.browser.IconNeon",
+              "0x7f090a27",
+              "0x7f090a28",
+              "android.intent.category.LAUNCHER",
+              "org.chromium.chrome.browser.document.ChromeLauncherActivity",
+          ):
+              if required not in tree:
+                  raise SystemExit("Launcher alias manifest is incomplete: " + required)
+          # The original Brave alternative remains the one default-enabled launcher.
+          if tree.count('com.brave.browser.IconAlt') != 1 or tree.count('com.brave.browser.IconOrig') != 1:
+              raise SystemExit("Original launcher aliases are missing or duplicated")
+          print("Verified four launcher aliases and their launcher target/resources.")
+          PY
           cp work/patched-manifest.bin out/source-check/mod-icon/AndroidManifest.binary.patched.xml
           sha256sum work/patched-manifest.bin | tee out/source-check/mod-icon/AndroidManifest.binary.patched.sha256
 
