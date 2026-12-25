@@ -211,6 +211,30 @@ jobs:
           set -euo pipefail
           mkdir -p out/source-check/layouts out/source-check/smali
           mkdir -p out/source-check/mod-icon/launcher-icons
+          mkdir -p out/source-check/mod-icon/call-chain
+          cp work/dec/smali_classes5/org/chromium/chrome/browser/settings/MainSettings.smali out/source-check/mod-icon/call-chain/MainSettings.smali
+          cp scripts/patch_launcher_icons.py out/source-check/mod-icon/call-chain/
+          cp scripts/patch_binary_manifest.py out/source-check/mod-icon/call-chain/
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("work/dec/smali_classes5/org/chromium/chrome/browser/settings/MainSettings.smali")
+          lines = p.read_text(encoding="utf-8").splitlines()
+          hits = [i for i, line in enumerate(lines) if "Lbmod/Pill;->iconLast" in line]
+          out = []
+          for i in hits:
+              start = i
+              while start >= 0 and not lines[start].startswith(".method "):
+                  start -= 1
+              end = i
+              while end < len(lines) and lines[end] != ".end method":
+                  end += 1
+              out.append(f"===== call at line {i+1}; method starts line {start+1} =====")
+              out.extend(lines[start:min(end+1, start+260)])
+          Path("out/source-check/mod-icon/call-chain/MainSettings-iconLast-methods.txt").write_text("\n".join(out)+"\n", encoding="utf-8")
+          if not hits:
+              raise SystemExit("No iconLast call in MainSettings")
+          print(f"Captured {len(hits)} enclosing MainSettings method(s).")
+          PY
           cp work/dec/AndroidManifest.xml out/source-check/mod-icon/AndroidManifest.xml
           cp -r work/dec/res/xml out/source-check/mod-icon/res-xml
           cp -r work/dec/smali_classes6/bmod out/source-check/mod-icon/bmod
