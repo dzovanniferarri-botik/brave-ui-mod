@@ -139,8 +139,24 @@ jobs:
                   raise SystemExit("Launcher icon click path is incomplete: " + required)
 
           main_settings = Path("work/dec/smali_classes5/org/chromium/chrome/browser/settings/MainSettings.smali").read_text(encoding="utf-8")
-          if "Lbmod/Pill;->iconLast(Ljava/lang/Object;)V" not in main_settings:
-              raise SystemExit("MainSettings preference-click hook is missing")
+          g5 = main_settings.split(".method public final g5(Landroidx/preference/Preference;)Z", 1)
+          if len(g5) != 2:
+              raise SystemExit("MainSettings preference click method is missing")
+          g5_body = g5[1].split(".end method", 1)[0]
+          expected_click_dispatch = (
+              'const-string v1, "bmod_icon"',
+              "Landroidx/preference/Preference;->getKey()Ljava/lang/String;",
+              "Lbmod/Ic;->show(Landroid/content/Context;)V",
+              "return v0",
+              ":bmod_icon_native_click",
+              "Lbmod/Pill;->iconLast(Ljava/lang/Object;)V",
+              "Lxdf;->g5(Landroidx/preference/Preference;)Z",
+          )
+          for required in expected_click_dispatch:
+              if required not in g5_body:
+                  raise SystemExit("MainSettings launcher click dispatch is incomplete: " + required)
+          if g5_body.index("Lbmod/Ic;->show(Landroid/content/Context;)V") > g5_body.index("Lxdf;->g5(Landroidx/preference/Preference;)Z"):
+              raise SystemExit("Launcher icon dialog must be handled before the native preference handler")
           settings = Path("work/dec/res/xml/APKTOOL_RENAMED_0x7f180011.xml").read_text(encoding="utf-8")
           if 'android:key="bmod_icon"' not in settings:
               raise SystemExit("Launcher icon preference row is missing")
