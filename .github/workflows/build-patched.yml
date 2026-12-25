@@ -124,6 +124,15 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
 
+          pref_files = list(Path("work/dec").glob("smali_classes*/androidx/preference/Preference.smali"))
+          if len(pref_files) != 1:
+              raise SystemExit(f"Expected one androidx.preference.Preference.smali, found {len(pref_files)}")
+          preference = pref_files[0].read_text(encoding="utf-8")
+          if not re.search(r"(?m)^\\.field [^\\n]*\\bG:Ljava/lang/String;", preference):
+              raise SystemExit("Obfuscated Preference key field G is not a String field in this APK")
+          if not re.search(r"(?m)^\\.field [^\\n]*\\bu:Landroid/content/Context;", preference):
+              raise SystemExit("Obfuscated Preference context field u is not a Context field in this APK")
+
           pill = Path("work/dec/smali_classes6/bmod/Pill.smali").read_text(encoding="utf-8")
           helper = pill.split(".method public static handleIconPreference(Ljava/lang/Object;)Z", 1)
           if len(helper) != 2:
@@ -231,6 +240,13 @@ jobs:
           mkdir -p out/source-check/mod-icon/launcher-icons
           mkdir -p out/source-check/mod-icon/call-chain
           cp work/dec/smali_classes5/org/chromium/chrome/browser/settings/MainSettings.smali out/source-check/mod-icon/call-chain/MainSettings.smali
+          PREF_FILES=(work/dec/smali_classes*/androidx/preference/Preference.smali)
+          if [ "${#PREF_FILES[@]}" -ne 1 ] || [ ! -f "${PREF_FILES[0]}" ]; then
+            echo "Expected exactly one decoded androidx.preference.Preference.smali"
+            printf '%s\\n' "${PREF_FILES[@]}"
+            exit 1
+          fi
+          cp "${PREF_FILES[0]}" out/source-check/mod-icon/call-chain/Preference.smali
           cp scripts/patch_launcher_icons.py out/source-check/mod-icon/call-chain/
           cp scripts/patch_binary_manifest.py out/source-check/mod-icon/call-chain/
           python3 - <<'PY'
