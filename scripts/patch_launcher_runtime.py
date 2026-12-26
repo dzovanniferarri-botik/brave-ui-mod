@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Harden the four-choice Brave launcher icon picker after its source injection."""
+"""Harden the six-choice Brave launcher icon picker after its source injection."""
 from pathlib import Path
 import re
 
@@ -53,7 +53,7 @@ FIND_ACTIVITY = """.method static findActivity(Landroid/content/Context;)Landroi
 APPLY_VARIANT = """.method public static applyVariant(Landroid/content/Context;I)Z
     .locals 12
 
-    const/4 v6, 0x4
+    const/4 v6, 0x6
     if-ltz p1, :variant_invalid
     if-ge p1, v6, :variant_invalid
 
@@ -223,7 +223,7 @@ ON_CLICK = """.method public onClick(Landroid/view/View;)V
     :try_start_click
     iget v0, p0, Lbmod/Ic;->mode:I
 
-    const/4 v1, 0x4
+    const/4 v1, 0x6
     if-ne v0, v1, :click_apply_variant
 
     goto :click_dismiss
@@ -407,13 +407,15 @@ def main() -> None:
         "Alias switch failed; restoring previous component states",
         "Failed to restore one launcher alias",
         "if-eqz v0, :click_keep_open",
+        "const/4 v6, 0x6",
+        "const/4 v1, 0x6",
     )
     for item in required:
         if item not in data:
             raise SystemExit(f"Launcher runtime hardening incomplete: missing {item}")
 
     IC.write_text(data, encoding="utf-8")
-    print("Launcher runtime: Activity context resolved, dialog creation logged, alias switch verified and rolled back on failure.")
+    print("Launcher runtime: all six launcher aliases are switchable; Done mode 6 is kept separate from Graphite mode 4; failures roll back prior state.")
 
 
 if __name__ == "__main__":

@@ -8,6 +8,7 @@ on:
       - "scripts/patch_group_panel.py"
       - "scripts/patch_launcher_icons.py"
       - "scripts/patch_launcher_runtime.py"
+      - "scripts/fix_launcher_icon_corners.py"
       - "scripts/patch_binary_manifest.py"
       - "launcher-icons/**"
       - "launcher-icon-parts/**"
@@ -48,7 +49,11 @@ jobs:
           done
           test -s scripts/patch_launcher_icons.py
           test -s scripts/patch_binary_manifest.py
-          python3 -m py_compile scripts/patch_launcher_icons.py scripts/patch_launcher_runtime.py scripts/patch_binary_manifest.py
+          test -s scripts/fix_launcher_icon_corners.py
+          python3 -m venv .venv-icon-tools
+          .venv-icon-tools/bin/pip install --disable-pip-version-check --quiet Pillow==11.3.0
+          .venv-icon-tools/bin/python scripts/fix_launcher_icon_corners.py
+          python3 -m py_compile scripts/patch_launcher_icons.py scripts/patch_launcher_runtime.py scripts/patch_binary_manifest.py scripts/fix_launcher_icon_corners.py
           python3 - <<'PY'
           from pathlib import Path
           for name in ("lion-nordic-dark-192.webp", "lion-nordic-white-192.webp", "lion-nordic-orange-192.webp", "lion-nordic-brush-192.webp"):
@@ -126,10 +131,11 @@ jobs:
           python3 scripts/patch_group_panel.py | tee out/group-panel-patch.log
           python3 scripts/patch_launcher_icons.py | tee out/launcher-icons-patch.log
           python3 scripts/patch_launcher_runtime.py | tee out/launcher-runtime-patch.log
-          python3 - <<'PY'
+          .venv-icon-tools/bin/python - <<'PY'
           from pathlib import Path
 
           import re
+          from PIL import Image
           pref_files = list(Path("work/dec").glob("smali_classes*/androidx/preference/Preference.smali"))
           if len(pref_files) != 1:
               raise SystemExit(f"Expected one androidx.preference.Preference.smali, found {len(pref_files)}")
@@ -212,12 +218,23 @@ jobs:
               ":variant_rollback_loop",
               "Alias switch failed; restoring previous component states",
               "Launcher alias state verification failed",
+              "const/4 v6, 0x6",
+              "new-array v1, v6, [Landroid/content/ComponentName;",
+              "new-array v2, v6, [I",
+              "if-ge p1, v6, :variant_invalid",
               "return v0",
           ):
               if required not in apply_body:
-                  raise SystemExit("Transactional launcher alias switch is incomplete: " + required)
+                  raise SystemExit("Transactional six-alias launcher switch is incomplete: " + required)
+
+          variant_method = icon_controller.split(".method static variantComponent(Landroid/content/Context;I)Landroid/content/ComponentName;", 1)[1].split(".end method", 1)[0]
+          for alias in ("IconOrig", "IconAlt", "IconNordicDark", "IconNordicWhite", "IconNordicOrange", "IconNordicBrush"):
+              if alias not in variant_method:
+                  raise SystemExit("Missing launcher variant mapping: " + alias)
 
           click_method = icon_controller.split(".method public onClick(Landroid/view/View;)V", 1)[1].split(".end method", 1)[0]
+          if "const/4 v1, 0x6" not in click_method or "if-ne v0, v1, :click_apply_variant" not in click_method:
+              raise SystemExit("Done must use mode 6; mode 4 is the Graphite icon and must be applied")
           for required in (
               "Lbmod/Ic;->applyVariant(Landroid/content/Context;I)Z",
               "move-result v0",
@@ -244,6 +261,14 @@ jobs:
               webp = asset.read_bytes()
               if webp[:4] != b"RIFF" or webp[8:12] != b"WEBP":
                   raise SystemExit("Launcher artwork must be valid WebP: " + name)
+              with Image.open(asset) as opened:
+                  rgba = opened.convert("RGBA")
+                  alpha = rgba.getchannel("A")
+                  corners = (alpha.getpixel((0, 0)), alpha.getpixel((191, 0)), alpha.getpixel((0, 191)), alpha.getpixel((191, 191)))
+                  if rgba.size != (192, 192) or any(value != 0 for value in corners):
+                      raise SystemExit("Launcher icon must have 192x192 transparent outer corners: " + name)
+                  if alpha.getpixel((96, 0)) != 255 or alpha.getpixel((0, 96)) != 255:
+                      raise SystemExit("Launcher icon rounded mask damaged a straight edge: " + name)
           PY
           grep -q 'background="@drawable/bmod_group_bar_bg"' work/dec/res/layout/APKTOOL_RENAMED_0x7f0e049b.xml
           grep -q '@android:color/transparent' work/dec/res/layout/APKTOOL_RENAMED_0x7f0e049c.xml
@@ -291,6 +316,7 @@ jobs:
           cp "${PREF_FILES[0]}" out/source-check/mod-icon/call-chain/Preference.smali
           cp scripts/patch_launcher_icons.py out/source-check/mod-icon/call-chain/
           cp scripts/patch_launcher_runtime.py out/source-check/mod-icon/call-chain/
+          cp scripts/fix_launcher_icon_corners.py out/source-check/mod-icon/call-chain/
           cp scripts/patch_binary_manifest.py out/source-check/mod-icon/call-chain/
           python3 - <<'PY'
           from pathlib import Path
@@ -492,6 +518,40 @@ jobs:
           "$BT/apksigner" verify --verbose --print-certs out/brave-patched.apk
           "$BT/zipalign" -c -v 4 out/brave-patched.apk
           unzip -t out/brave-patched.apk
+          .venv-icon-tools/bin/python - <<'PY'
+          from io import BytesIO
+          from zipfile import ZipFile
+          from PIL import Image
+
+          assets = (
+              "bmod_icon_nordic_dark",
+              "bmod_icon_nordic_white",
+              "bmod_icon_nordic_orange",
+              "bmod_icon_nordic_brush",
+          )
+          with ZipFile("out/brave-patched.apk") as apk:
+              for name in assets:
+                  path = f"res/drawable-nodpi/{name}.webp"
+                  with Image.open(BytesIO(apk.read(path))) as opened:
+                      rgba = opened.convert("RGBA")
+                      alpha = rgba.getchannel("A")
+                      corners = (alpha.getpixel((0, 0)), alpha.getpixel((191, 0)), alpha.getpixel((0, 191)), alpha.getpixel((191, 191)))
+                      if rgba.size != (192, 192) or any(value != 0 for value in corners):
+                          raise SystemExit(f"Signed APK has opaque or invalid corners in {path}")
+                      if alpha.getpixel((96, 0)) != 255 or alpha.getpixel((0, 96)) != 255:
+                          raise SystemExit(f"Signed APK mask damaged the icon edge in {path}")
+
+              # The original and alternative entries use adaptive icon XML, which
+              # Android masks itself; only the four custom raster assets need alpha.
+              for path in (
+                  "res/drawable/APKTOOL_RENAMED_0x7f090a23.xml",
+                  "res/drawable/ic_launcher.xml",
+              ):
+                  data = apk.read(path)
+                  if b"adaptive-icon" not in data:
+                      raise SystemExit(f"Legacy launcher icon is no longer adaptive: {path}")
+          print("Signed APK verified: all six launcher choices have clean corners (four transparent WebP masks; two adaptive legacy icons).")
+          PY
           sha256sum out/brave-patched.apk | tee out/brave-patched.sha256
 
       - uses: actions/upload-artifact@v4
